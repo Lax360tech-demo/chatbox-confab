@@ -395,7 +395,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                 {[
                   { title: 'Message Notifications', desc: 'Show alerts for new 1-on-1 messages' },
                   { title: 'Group Notifications', desc: 'Show alerts for group messages' },
-                  { title: 'Call Ringtone & Sounds', desc: 'Play incoming ringtone and message sounds' },
+                  { title: 'Meeting Invites & Alerts', desc: 'Show alerts for incoming meeting invitations and reminders' },
                 ].map((item, idx) => (
                   <div key={idx} className="flex items-center justify-between p-3 bg-[var(--bg-card)] rounded-xl border border-[var(--border-subtle)]">
                     <div>
@@ -421,7 +421,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                 <h4 className="text-lg font-bold text-[var(--text-primary)]">CONFAB</h4>
                 <p className="text-xs text-[var(--accent)] font-semibold">Connect Beyond Conversations.</p>
                 <p className="text-xs text-[var(--text-muted)] max-w-sm mx-auto leading-relaxed">
-                  Confab is an ultra-modern personal and group communication platform inspired by WhatsApp, Telegram, and Instagram with real-time messaging, WebSockets, WebRTC calling, and 24h Chronicles.
+                  Confab is a modern personal and team communication platform with real-time messaging, WebSockets, HD video meetings with screen sharing, polls, and custom themes.
                 </p>
                 <div className="text-[11px] text-[var(--text-muted)] pt-4 border-t border-[var(--border-subtle)]">
                   Version 1.0.0 (Commercial Grade) • Built with FastAPI, MongoDB, React & Tailwind

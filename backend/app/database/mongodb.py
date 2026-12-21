@@ -129,13 +129,11 @@ async def _create_indexes(db: AsyncIOMotorDatabase):
         await db.messages.create_index([("conversation_id", 1), ("created_at", -1)])
         await db.messages.create_index("sender_id")
         
-        # Stories indexes
-        await db.stories.create_index("user_id")
-        await db.stories.create_index("expires_at")
-        
-        # Calls indexes
-        await db.calls.create_index([("caller_id", 1), ("started_at", -1)])
-        await db.calls.create_index([("receiver_ids", 1), ("started_at", -1)])
+        # Meetings indexes
+        await db.meetings.create_index("code", unique=True)
+        await db.meetings.create_index([("host_id", 1), ("created_at", -1)])
+        await db.meetings.create_index("invited_user_ids")
+        await db.meeting_messages.create_index([("meeting_code", 1), ("created_at", 1)])
         
         # Polls indexes
         await db.polls.create_index("conversation_id")

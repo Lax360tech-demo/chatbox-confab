@@ -8,7 +8,7 @@ from app.core.security import get_current_user_id
 router = APIRouter(prefix="/uploads", tags=["Uploads"])
 
 # Ensure upload folders exist
-for folder in ["avatars", "media", "documents", "voice", "stories", "wallpapers"]:
+for folder in ["avatars", "media", "documents", "voice", "wallpapers"]:
     os.makedirs(os.path.join(settings.UPLOAD_DIR, folder), exist_ok=True)
 
 MAX_FILE_SIZE = 50 * 1024 * 1024 # 50 MB

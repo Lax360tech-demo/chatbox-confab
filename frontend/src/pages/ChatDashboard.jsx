@@ -1,18 +1,15 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import {
   MessageSquare,
-  Users,
   Search,
   Plus,
   Pin,
   VolumeX,
-  Archive,
-  Star,
-  Check,
-  CheckCheck,
-  Compass,
   MoreVertical,
   Trash2,
+  Video,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
@@ -21,15 +18,15 @@ import Sidebar from '../components/layout/Sidebar';
 import RightPanel from '../components/layout/RightPanel';
 import ChatArea from '../components/chat/ChatArea';
 import ContactList from '../components/contacts/ContactList';
-import CallsPage from '../components/calls/CallsPage';
-import ChroniclePage from '../components/chronicle/ChroniclePage';
-import CreateStoryModal from '../components/chronicle/CreateStoryModal';
-import ChronicleViewerModal from '../components/chronicle/ChronicleViewerModal';
+import MeetingsListPanel from '../components/meetings/MeetingsListPanel';
+import MeetingsHome from '../components/meetings/MeetingsHome';
+import ScheduleMeetingModal from '../components/meetings/ScheduleMeetingModal';
+import MeetingPreJoinModal from '../components/meetings/MeetingPreJoinModal';
+import MeetingRoom from '../components/meetings/MeetingRoom';
 import AddContactModal from '../components/contacts/AddContactModal';
 import EditContactModal from '../components/contacts/EditContactModal';
 import CreateGroupModal from '../components/groups/CreateGroupModal';
 import SettingsModal from '../components/settings/SettingsModal';
-import CallModal from '../components/calls/CallModal';
 import Avatar from '../components/common/Avatar';
 import SignatureEmoji from '../components/common/SignatureEmoji';
 import { formatTime } from '../utils/formatters';
@@ -37,9 +34,11 @@ import { formatTime } from '../utils/formatters';
 export default function ChatDashboard() {
   const { user } = useAuth();
   const { socket, onlineUsers } = useSocket();
+  const { code: routeMeetingCode } = useParams();
+  const navigate = useNavigate();
 
   // Navigation state
-  const [activeTab, setActiveTab] = useState('chats'); // 'chats', 'contacts', 'calls', 'archived', 'starred', 'settings', 'profile'
+  const [activeTab, setActiveTab] = useState(routeMeetingCode ? 'meetings' : 'chats'); // 'chats', 'contacts', 'meetings'
   const [conversations, setConversations] = useState([]);
   const conversationsRef = useRef([]);
   conversationsRef.current = conversations;
@@ -52,15 +51,20 @@ export default function ChatDashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [chatFilter, setChatFilter] = useState('all'); // 'all', 'unread', 'groups'
 
+  // Meetings state
+  const [meetings, setMeetings] = useState([]);
+  const [meetingsLoading, setMeetingsLoading] = useState(false);
+  const [showScheduleMeeting, setShowScheduleMeeting] = useState(false);
+  const [startingInstant, setStartingInstant] = useState(false);
+  const [preJoinMeeting, setPreJoinMeeting] = useState(null);
+  const [activeMeetingSession, setActiveMeetingSession] = useState(null); // { meeting, micOn, camOn }
+  const [inviteToast, setInviteToast] = useState(null);
+
   // Modal triggers
   const [showAddContact, setShowAddContact] = useState(false);
   const [showEditContact, setShowEditContact] = useState(false);
   const [editingContact, setEditingContact] = useState(null);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
-  const [showCreateStory, setShowCreateStory] = useState(false);
-  const [showStoryViewer, setShowStoryViewer] = useState(false);
-  const [activeStoryData, setActiveStoryData] = useState(null);
-  const [chronicleRefreshTrigger, setChronicleRefreshTrigger] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
 
   // Fetch conversations
@@ -93,13 +97,46 @@ export default function ChatDashboard() {
     }
   };
 
+  // Fetch meetings
+  const fetchMeetings = useCallback(async () => {
+    setMeetingsLoading(true);
+    try {
+      const res = await api.get('/meetings');
+      setMeetings(res.data || []);
+    } catch (err) {
+      console.error('Failed to load meetings:', err);
+    } finally {
+      setMeetingsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     fetchConversations();
     fetchContacts();
     fetchCategories();
+    fetchMeetings();
   }, []);
 
-  // Socket events for conversation list updates and contact synchronization
+  // Handle direct /meet/:code URL links
+  useEffect(() => {
+    if (!routeMeetingCode) return;
+    setActiveTab('meetings');
+    api.get(`/meetings/${encodeURIComponent(routeMeetingCode)}`)
+      .then((res) => {
+        if (res.data.status === 'ended') {
+          alert('This meeting has already ended.');
+          navigate('/', { replace: true });
+          return;
+        }
+        setPreJoinMeeting(res.data);
+      })
+      .catch(() => {
+        alert('Meeting not found. Please check the invite link.');
+        navigate('/', { replace: true });
+      });
+  }, [routeMeetingCode, navigate]);
+
+  // Socket events for conversation list, contacts, and meeting invitations
   useEffect(() => {
     if (!socket) return;
 
@@ -109,11 +146,9 @@ export default function ChatDashboard() {
 
     const handleReceiveMessage = (newMsg) => {
       if (!newMsg?.conversation_id) return;
-      console.log('[Socket] Dashboard receive_message:', newMsg.id, 'conv:', newMsg.conversation_id);
       const convId = String(newMsg.conversation_id);
       const isActive = String(selectedConversationRef.current?.id) === convId;
 
-      // Immediately acknowledge delivery to the backend so the sender gets a double tick
       if (String(newMsg.sender_id) !== String(user?.id) && newMsg.id) {
         socket.emit('mark_delivered', {
           message_id: newMsg.id,
@@ -260,6 +295,14 @@ export default function ChatDashboard() {
       }
     };
 
+    const handleMeetingInvited = (meeting) => {
+      setMeetings((prev) => {
+        const filtered = prev.filter((m) => m.code !== meeting.code);
+        return [meeting, ...filtered];
+      });
+      setInviteToast(meeting);
+    };
+
     socket.on('conversation_update', handleConversationUpdate);
     socket.on('receive_message', handleReceiveMessage);
     socket.on('group_created', handleUpdate);
@@ -269,6 +312,7 @@ export default function ChatDashboard() {
     socket.on('conversation_deleted', handleConversationDeleted);
     socket.on('user_profile_updated', handleUserProfileUpdated);
     socket.on('message_read', handleMessageRead);
+    socket.on('meeting_invited', handleMeetingInvited);
 
     return () => {
       socket.off('conversation_update', handleConversationUpdate);
@@ -280,6 +324,7 @@ export default function ChatDashboard() {
       socket.off('conversation_deleted', handleConversationDeleted);
       socket.off('user_profile_updated', handleUserProfileUpdated);
       socket.off('message_read', handleMessageRead);
+      socket.off('meeting_invited', handleMeetingInvited);
     };
   }, [socket, user?.id, fetchConversations]);
 
@@ -297,7 +342,7 @@ export default function ChatDashboard() {
     }
   };
 
-  // Handle starting a 1-to-1 conversation from contact list
+  // Start a 1-to-1 conversation from contact list
   const handleStartChatWithUser = async (targetUserId) => {
     try {
       const res = await api.post('/conversations', {
@@ -307,9 +352,59 @@ export default function ChatDashboard() {
       setSelectedConversation(res.data);
       setActiveTab('chats');
       fetchConversations();
-    } catch (err) {
+    } catch {
       alert('Failed to start chat');
     }
+  };
+
+  // Meetings handlers
+  const handleStartInstantMeeting = async () => {
+    setStartingInstant(true);
+    try {
+      const firstName = user?.full_name?.split(' ')[0] || 'Confab';
+      const res = await api.post('/meetings', {
+        title: `${firstName}'s Instant Meeting`,
+        description: '',
+        is_instant: true,
+        duration_minutes: 60,
+        allow_chat: true,
+        allow_screen_share: true,
+        mute_on_entry: false,
+      });
+      setMeetings((prev) => [res.data, ...prev.filter((m) => m.code !== res.data.code)]);
+      setPreJoinMeeting(res.data);
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to start instant meeting');
+    } finally {
+      setStartingInstant(false);
+    }
+  };
+
+  const handleOpenPreJoin = (meeting) => {
+    setPreJoinMeeting(meeting);
+    setInviteToast(null);
+  };
+
+  const handleDeleteMeeting = async (meeting) => {
+    const isHost = String(meeting.host_id) === String(user?.id);
+    const msg = isHost
+      ? `Delete meeting "${meeting.title}"?`
+      : `Remove "${meeting.title}" from your meetings list?`;
+    if (!window.confirm(msg)) return;
+    try {
+      await api.delete(`/meetings/${meeting.code}`);
+      setMeetings((prev) => prev.filter((m) => m.code !== meeting.code));
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to delete meeting');
+    }
+  };
+
+  const handleLeaveMeetingRoom = () => {
+    setActiveMeetingSession(null);
+    if (routeMeetingCode) {
+      navigate('/', { replace: true });
+    }
+    fetchMeetings();
   };
 
   // Calculate total unread messages
@@ -330,9 +425,6 @@ export default function ChatDashboard() {
       : (contactMatch?.contact_name || otherPart?.display_name || otherPart?.full_name);
     const matchesSearch = name?.toLowerCase().includes(searchQuery.toLowerCase());
 
-    if (activeTab === 'archived') return c.is_archived;
-    if (c.is_archived) return false;
-
     if (chatFilter === 'unread') return matchesSearch && c.unread_count > 0;
     if (chatFilter === 'groups') return matchesSearch && isGroup;
     return matchesSearch;
@@ -348,24 +440,25 @@ export default function ChatDashboard() {
             setShowSettings(true);
           } else {
             setActiveTab(tab);
+            if (tab === 'meetings') fetchMeetings();
           }
         }}
         unreadTotal={totalUnread}
       />
 
-      {/* 2. Middle Panel: Conversations List OR Contacts OR Calls */}
+      {/* 2. Middle Panel: Conversations List OR Contacts OR Meetings List */}
       <div
         className={`${
-          selectedConversation && activeTab === 'chats' ? 'hidden md:flex' : 'flex'
-        } w-full md:w-80 lg:w-96 h-full flex-col bg-[var(--bg-secondary)] border-r border-[var(--border-color)] shrink-0 overflow-hidden select-none`}
+          (selectedConversation && activeTab === 'chats') ? 'hidden md:flex' : 'flex'
+        } ${activeTab === 'meetings' ? 'hidden lg:flex' : ''} w-full md:w-80 lg:w-96 h-full flex-col bg-[var(--bg-secondary)] border-r border-[var(--border-color)] shrink-0 overflow-hidden select-none`}
       >
-        {activeTab === 'chats' || activeTab === 'archived' ? (
+        {activeTab === 'chats' ? (
           <>
-            {/* Chats List Header (WhatsApp-Style Top Left Brand) */}
+            {/* Chats List Header */}
             <div className="p-4 border-b border-[var(--border-subtle)] space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-[22px] font-bold tracking-tight text-[var(--accent)] select-none">
-                  {activeTab === 'archived' ? 'Archived' : 'Confab'}
+                  Confab
                 </h2>
 
                 <div className="flex items-center space-x-1.5">
@@ -386,7 +479,7 @@ export default function ChatDashboard() {
                 </div>
               </div>
 
-              {/* Search Bar - WhatsApp style */}
+              {/* Search Bar */}
               <div className="relative">
                 <Search
                   size={16}
@@ -401,7 +494,7 @@ export default function ChatDashboard() {
                 />
               </div>
 
-              {/* Filter Pills - WhatsApp style */}
+              {/* Filter Pills */}
               <div className="flex items-center space-x-2">
                 {[
                   { id: 'all', label: 'All' },
@@ -530,46 +623,34 @@ export default function ChatDashboard() {
             onStartChat={handleStartChatWithUser}
             onManageCategories={() => {}}
           />
-        ) : activeTab === 'calls' ? (
-          <CallsPage />
-        ) : activeTab === 'chronicle' ? (
-          <ChroniclePage
-            key={chronicleRefreshTrigger}
-            onOpenCreate={() => setShowCreateStory(true)}
-            onOpenViewer={(storyItem) => {
-              setActiveStoryData(storyItem);
-              setShowStoryViewer(true);
-            }}
+        ) : activeTab === 'meetings' ? (
+          <MeetingsListPanel
+            meetings={meetings}
+            loading={meetingsLoading}
+            onOpenSchedule={() => setShowScheduleMeeting(true)}
+            onStartInstant={handleStartInstantMeeting}
+            onJoinMeeting={handleOpenPreJoin}
+            onDeleteMeeting={handleDeleteMeeting}
           />
         ) : null}
       </div>
 
-      {/* 3. Main Chat Window */}
+      {/* 3. Main Workspace Window */}
       <div
         className={`${
-          selectedConversation && activeTab === 'chats' ? 'flex' : 'hidden md:flex'
+          (selectedConversation && activeTab === 'chats') || activeTab === 'meetings'
+            ? 'flex'
+            : 'hidden md:flex'
         } flex-1 h-full overflow-hidden flex-col bg-[var(--bg-main)]`}
       >
-        {activeTab === 'chronicle' ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center select-none">
-            <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-[var(--accent)] to-purple-500 text-white flex items-center justify-center mb-4 shadow-xl shadow-[var(--accent)]/20 animate-pulse">
-              <Compass size={40} />
-            </div>
-            <h3 className="text-2xl font-black text-[var(--text-primary)]">Chronicles</h3>
-            <p className="text-xs font-semibold text-[var(--accent)] uppercase tracking-widest mt-1">
-              Connect Beyond Conversations
-            </p>
-            <p className="text-xs text-[var(--text-muted)] max-w-sm mt-3 leading-relaxed">
-              Click on any chronicle from the list to view updates from your contacts, or share your own 24-hour chronicle.
-            </p>
-            <button
-              onClick={() => setShowCreateStory(true)}
-              className="mt-6 py-2.5 px-6 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-bold shadow-lg shadow-[var(--accent)]/30 transition-all cursor-pointer hover:scale-105 flex items-center space-x-2"
-            >
-              <Plus size={16} strokeWidth={2.5} />
-              <span>Create New Chronicle</span>
-            </button>
-          </div>
+        {activeTab === 'meetings' ? (
+          <MeetingsHome
+            meetings={meetings}
+            startingInstant={startingInstant}
+            onStartInstant={handleStartInstantMeeting}
+            onOpenSchedule={() => setShowScheduleMeeting(true)}
+            onJoinMeeting={handleOpenPreJoin}
+          />
         ) : selectedConversation ? (
           <ChatArea
             conversation={selectedConversation}
@@ -595,14 +676,22 @@ export default function ChatDashboard() {
               Connect Beyond Conversations
             </p>
             <p className="text-xs text-[var(--text-muted)] max-w-sm mt-3 leading-relaxed">
-              Select a conversation from the sidebar or start a new chat with your contacts to begin messaging in real time.
+              Select a conversation to start messaging, or open the Meetings tab to launch a video room like Google Meet & Teams.
             </p>
+            <button
+              type="button"
+              onClick={() => setActiveTab('meetings')}
+              className="mt-6 py-2.5 px-5 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-bold shadow-lg shadow-[var(--accent)]/25 flex items-center space-x-2 transition-all hover:scale-105 cursor-pointer"
+            >
+              <Video size={16} />
+              <span>Open Meetings</span>
+            </button>
           </div>
         )}
       </div>
 
       {/* 4. Optional Right Panel (Contact or Group Details) */}
-      {showRightPanel && selectedConversation && (
+      {showRightPanel && selectedConversation && activeTab === 'chats' && (
         <RightPanel
           conversation={selectedConversation}
           onClose={() => setShowRightPanel(false)}
@@ -610,9 +699,54 @@ export default function ChatDashboard() {
         />
       )}
 
-      {/* 5. Modals and Call Overlays */}
-      <CallModal />
+      {/* 5. Meeting Invite Real-Time Toast */}
+      {inviteToast && !activeMeetingSession && (
+        <div className="fixed bottom-5 right-5 z-50 w-80 p-4 rounded-2xl bg-[var(--bg-secondary)] border border-[var(--accent)]/40 shadow-2xl space-y-3 animate-in slide-in-from-bottom-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center space-x-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[var(--accent)]/15 text-[var(--accent)] flex items-center justify-center shrink-0">
+                <Video size={18} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                  Meeting Invite
+                </p>
+                <p className="text-xs font-bold text-[var(--text-primary)] truncate">
+                  {inviteToast.title}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)] truncate">
+                  From {inviteToast.host_name}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInviteToast(null)}
+              className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setInviteToast(null)}
+              className="flex-1 py-1.5 rounded-xl bg-[var(--bg-card)] text-[var(--text-secondary)] text-xs font-semibold cursor-pointer"
+            >
+              Dismiss
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenPreJoin(inviteToast)}
+              className="flex-1 py-1.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-bold cursor-pointer"
+            >
+              Join
+            </button>
+          </div>
+        </div>
+      )}
 
+      {/* 6. Modals */}
       <SettingsModal
         isOpen={showSettings}
         onClose={() => setShowSettings(false)}
@@ -646,32 +780,43 @@ export default function ChatDashboard() {
         isOpen={showCreateGroup}
         onClose={() => setShowCreateGroup(false)}
         contacts={contacts}
-        onGroupCreated={(newGroup) => {
+        onGroupCreated={() => {
           fetchConversations();
         }}
       />
 
-      <CreateStoryModal
-        isOpen={showCreateStory}
-        onClose={() => setShowCreateStory(false)}
-        onStoryCreated={() => {
-          setChronicleRefreshTrigger((prev) => prev + 1);
+      <ScheduleMeetingModal
+        isOpen={showScheduleMeeting}
+        onClose={() => setShowScheduleMeeting(false)}
+        contacts={contacts}
+        onMeetingCreated={(m) => {
+          setMeetings((prev) => [m, ...prev.filter((item) => item.code !== m.code)]);
         }}
+        onJoinNow={(m) => setPreJoinMeeting(m)}
       />
 
-      <ChronicleViewerModal
-        isOpen={showStoryViewer}
-        onClose={() => setShowStoryViewer(false)}
-        data={activeStoryData}
-        onReplyToStory={async ({ recipientId, content }) => {
-          try {
-            const res = await api.post('/conversations', { recipient_id: recipientId, type: 'private' });
-            setSelectedConversation(res.data);
-            setActiveTab('chats');
-            await api.post('/messages', { conversation_id: res.data.id, message_type: 'text', content });
-          } catch {}
-        }}
-      />
+      {preJoinMeeting && (
+        <MeetingPreJoinModal
+          meeting={preJoinMeeting}
+          onClose={() => {
+            setPreJoinMeeting(null);
+            if (routeMeetingCode) navigate('/', { replace: true });
+          }}
+          onJoin={({ meeting, micOn, camOn }) => {
+            setPreJoinMeeting(null);
+            setActiveMeetingSession({ meeting, micOn, camOn });
+          }}
+        />
+      )}
+
+      {activeMeetingSession && (
+        <MeetingRoom
+          meeting={activeMeetingSession.meeting}
+          initialMicOn={activeMeetingSession.micOn}
+          initialCamOn={activeMeetingSession.camOn}
+          onLeave={handleLeaveMeetingRoom}
+        />
+      )}
     </div>
   );
 }

@@ -324,18 +324,6 @@ async def toggle_pin_message(message_id: str, current_user_id: str = Depends(get
 
     return {"success": True, "is_pinned": new_pinned}
 
-@router.post("/{message_id}/star")
-async def toggle_star_message(message_id: str, current_user_id: str = Depends(get_current_user_id)):
-    db = get_database()
-    query = {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id}
-    msg = await db.messages.find_one(query)
-    if not msg:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
-
-    new_starred = not msg.get("is_starred", False)
-    await db.messages.update_one(query, {"$set": {"is_starred": new_starred}})
-    return {"success": True, "is_starred": new_starred}
-
 @router.delete("/{message_id}")
 async def delete_message(message_id: str, req: MessageDeleteRequest, current_user_id: str = Depends(get_current_user_id)):
     db = get_database()

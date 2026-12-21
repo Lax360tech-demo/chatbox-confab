@@ -32,9 +32,35 @@ sio = socketio.AsyncServer(
 connected_users = {}
 # Socket ID -> user_id
 sid_to_user = {}
+# Active meeting rooms: meeting_code -> { sid: participant_dict }
+meeting_rooms = {}
 
 def get_user_sids(user_id: str) -> set:
     return connected_users.get(str(user_id), set())
+
+def get_meeting_participant_count(code: str) -> int:
+    room = meeting_rooms.get(str(code).lower())
+    return len(room) if room else 0
+
+async def _leave_all_meetings_for_sid(sid: str):
+    """Remove a disconnecting sid from any meeting rooms it belonged to."""
+    empty_codes = []
+    for code, peers in list(meeting_rooms.items()):
+        if sid in peers:
+            removed = peers.pop(sid, None)
+            await sio.emit(
+                "meeting_peer_left",
+                {"code": code, "sid": sid, "user_id": removed.get("user_id") if removed else None},
+                room=f"meeting:{code}"
+            )
+            try:
+                await sio.leave_room(sid, f"meeting:{code}")
+            except Exception:
+                pass
+            if not peers:
+                empty_codes.append(code)
+    for code in empty_codes:
+        meeting_rooms.pop(code, None)
 
 @sio.event
 async def connect(sid, environ, auth=None):
@@ -125,6 +151,7 @@ async def connect(sid, environ, auth=None):
 
 @sio.event
 async def disconnect(sid):
+    await _leave_all_meetings_for_sid(sid)
     user_id = sid_to_user.pop(sid, None)
     if user_id:
         if user_id in connected_users:
@@ -234,62 +261,245 @@ async def mark_delivered(sid, data):
     except Exception as e:
         logger.warning("Socket mark_delivered warning for msg=%s: %s", message_id, e)
 
-# WebRTC Call Signaling Events
+# Multi-party Meeting Room & WebRTC Mesh Signaling Events (Google Meet / Teams style)
 @sio.event
-async def call_user(sid, data):
-    caller_id = sid_to_user.get(sid)
-    receiver_id = data.get("receiver_id")
-    call_id = data.get("call_id")
-    call_type = data.get("call_type", "audio")
-    caller_info = data.get("caller_info", {})
-    caller_name = caller_info.get("name") or caller_info.get("full_name") or data.get("caller_name") or "Confab User"
-    caller_avatar = caller_info.get("avatar") or caller_info.get("profile_picture") or data.get("caller_avatar") or ""
-    caller_emoji = caller_info.get("emoji") or caller_info.get("signature_emoji") or data.get("caller_emoji") or "🚀"
+async def meeting_join(sid, data):
+    user_id = sid_to_user.get(sid)
+    if not user_id or not isinstance(data, dict):
+        return
+    code = str(data.get("code", "")).strip().lower()
+    if not code:
+        return
 
-    logger.info("Call signaling: %s calling %s (call_id: %s)", caller_id, receiver_id, call_id)
-    if receiver_id:
+    # Fetch user profile and meeting info
+    is_host = False
+    user_name = data.get("user_name") or "Confab User"
+    user_avatar = data.get("user_avatar") or ""
+    user_emoji = data.get("user_emoji") or "🚀"
+    try:
+        db = get_database()
+        if db is not None:
+            u_query = {"_id": ObjectId(user_id)} if ObjectId.is_valid(user_id) else {"_id": user_id}
+            u = await db.users.find_one(u_query, {"full_name": 1, "profile_picture": 1, "signature_emoji": 1})
+            if u:
+                user_name = u.get("full_name", user_name)
+                user_avatar = u.get("profile_picture", user_avatar)
+                user_emoji = u.get("signature_emoji", user_emoji)
+
+            meeting = await db.meetings.find_one({"code": code})
+            if meeting:
+                is_host = str(meeting.get("host_id")) == str(user_id)
+                if meeting.get("is_locked") and not is_host:
+                    await sio.emit("meeting_error", {"code": code, "message": "This meeting is locked by the host."}, to=sid)
+                    return
+                if meeting.get("status") == "ended":
+                    await sio.emit("meeting_error", {"code": code, "message": "This meeting has already ended."}, to=sid)
+                    return
+                now = datetime.now(timezone.utc)
+                updates = {"$addToSet": {"participants_history": str(user_id)}}
+                set_fields = {}
+                if meeting.get("status") != "live":
+                    set_fields["status"] = "live"
+                if not meeting.get("started_at"):
+                    set_fields["started_at"] = now
+                if set_fields:
+                    updates["$set"] = set_fields
+                await db.meetings.update_one({"_id": meeting["_id"]}, updates)
+    except Exception as e:
+        logger.warning("meeting_join DB lookup warning for code=%s: %s", code, e)
+
+    room_name = f"meeting:{code}"
+    peers = meeting_rooms.setdefault(code, {})
+    existing_peers = list(peers.values())
+
+    participant = {
+        "sid": sid,
+        "user_id": str(user_id),
+        "name": user_name,
+        "avatar": user_avatar,
+        "emoji": user_emoji,
+        "mic_on": bool(data.get("mic_on", True)),
+        "cam_on": bool(data.get("cam_on", True)),
+        "screen_sharing": bool(data.get("screen_sharing", False)),
+        "hand_raised": False,
+        "is_host": is_host,
+        "joined_at": datetime.now(timezone.utc).isoformat(),
+    }
+    peers[sid] = participant
+    await sio.enter_room(sid, room_name)
+
+    logger.info("Meeting %s: %s (sid=%s) joined (%d participants)", code, user_name, sid, len(peers))
+
+    # Send full existing participants list to the joining peer
+    await sio.emit(
+        "meeting_participants",
+        {"code": code, "self_sid": sid, "is_host": is_host, "peers": existing_peers},
+        to=sid
+    )
+    # Notify existing peers of the newcomer
+    await sio.emit(
+        "meeting_peer_joined",
+        {"code": code, "peer": participant},
+        room=room_name,
+        skip_sid=sid
+    )
+
+@sio.event
+async def meeting_leave(sid, data):
+    if not isinstance(data, dict):
+        return
+    code = str(data.get("code", "")).strip().lower()
+    if not code:
+        return
+    peers = meeting_rooms.get(code)
+    if peers and sid in peers:
+        removed = peers.pop(sid, None)
         await sio.emit(
-            "incoming_call",
-            {
-                "call_id": call_id,
-                "caller_id": caller_id,
-                "caller_name": caller_name,
-                "caller_avatar": caller_avatar,
-                "caller_emoji": caller_emoji,
-                "call_type": call_type,
-                "caller_info": caller_info,
-                "conversation_id": data.get("conversation_id")
-            },
-            room=f"user:{receiver_id}"
+            "meeting_peer_left",
+            {"code": code, "sid": sid, "user_id": removed.get("user_id") if removed else None},
+            room=f"meeting:{code}",
+            skip_sid=sid
         )
+        if not peers:
+            meeting_rooms.pop(code, None)
+    try:
+        await sio.leave_room(sid, f"meeting:{code}")
+    except Exception:
+        pass
 
 @sio.event
-async def call_answer(sid, data):
-    call_id = data.get("call_id")
-    caller_id = data.get("caller_id")
-    accepted = data.get("accepted", True)
-    if caller_id:
-        await sio.emit(
-            "call_answered",
-            {"call_id": call_id, "accepted": accepted, "responder_id": sid_to_user.get(sid)},
-            room=f"user:{caller_id}"
-        )
-
-@sio.event
-async def call_end(sid, data):
-    call_id = data.get("call_id")
-    target_id = data.get("target_id")
-    if target_id:
-        await sio.emit("call_ended", {"call_id": call_id}, room=f"user:{target_id}")
-
-@sio.event
-async def webrtc_signal(sid, data):
-    target_id = data.get("target_id")
+async def meeting_signal(sid, data):
+    if not isinstance(data, dict):
+        return
+    code = str(data.get("code", "")).strip().lower()
+    target_sid = data.get("target_sid")
     signal = data.get("signal")
-    sender_id = sid_to_user.get(sid)
-    if target_id and signal:
+    if target_sid and signal:
         await sio.emit(
-            "webrtc_signal",
-            {"sender_id": sender_id, "signal": signal},
-            room=f"user:{target_id}"
+            "meeting_signal",
+            {"code": code, "from_sid": sid, "signal": signal},
+            to=target_sid
+        )
+
+@sio.event
+async def meeting_media_state(sid, data):
+    if not isinstance(data, dict):
+        return
+    code = str(data.get("code", "")).strip().lower()
+    peers = meeting_rooms.get(code)
+    if not peers or sid not in peers:
+        return
+    peer = peers[sid]
+    if "mic_on" in data:
+        peer["mic_on"] = bool(data["mic_on"])
+    if "cam_on" in data:
+        peer["cam_on"] = bool(data["cam_on"])
+    if "screen_sharing" in data:
+        peer["screen_sharing"] = bool(data["screen_sharing"])
+    await sio.emit(
+        "meeting_media_state",
+        {
+            "code": code,
+            "sid": sid,
+            "mic_on": peer["mic_on"],
+            "cam_on": peer["cam_on"],
+            "screen_sharing": peer["screen_sharing"],
+        },
+        room=f"meeting:{code}",
+        skip_sid=sid
+    )
+
+@sio.event
+async def meeting_raise_hand(sid, data):
+    if not isinstance(data, dict):
+        return
+    code = str(data.get("code", "")).strip().lower()
+    peers = meeting_rooms.get(code)
+    if not peers or sid not in peers:
+        return
+    raised = bool(data.get("raised", False))
+    peers[sid]["hand_raised"] = raised
+    await sio.emit(
+        "meeting_raise_hand",
+        {"code": code, "sid": sid, "user_id": peers[sid]["user_id"], "name": peers[sid]["name"], "raised": raised},
+        room=f"meeting:{code}"
+    )
+
+@sio.event
+async def meeting_reaction(sid, data):
+    if not isinstance(data, dict):
+        return
+    code = str(data.get("code", "")).strip().lower()
+    emoji = str(data.get("emoji", "")).strip()[:8]
+    peers = meeting_rooms.get(code)
+    if not peers or sid not in peers or not emoji:
+        return
+    await sio.emit(
+        "meeting_reaction",
+        {"code": code, "sid": sid, "name": peers[sid]["name"], "emoji": emoji},
+        room=f"meeting:{code}"
+    )
+
+@sio.event
+async def meeting_host_action(sid, data):
+    if not isinstance(data, dict):
+        return
+    code = str(data.get("code", "")).strip().lower()
+    action = data.get("action")
+    target_sid = data.get("target_sid")
+    peers = meeting_rooms.get(code)
+    if not peers or sid not in peers:
+        return
+    actor = peers[sid]
+    if not actor.get("is_host"):
+        return
+
+    if action == "mute_peer" and target_sid and target_sid in peers:
+        peers[target_sid]["mic_on"] = False
+        await sio.emit("meeting_force_mute", {"code": code}, to=target_sid)
+        await sio.emit(
+            "meeting_media_state",
+            {
+                "code": code,
+                "sid": target_sid,
+                "mic_on": False,
+                "cam_on": peers[target_sid]["cam_on"],
+                "screen_sharing": peers[target_sid]["screen_sharing"],
+            },
+            room=f"meeting:{code}"
+        )
+    elif action == "mute_all":
+        for psid, pdata in list(peers.items()):
+            if psid != sid:
+                pdata["mic_on"] = False
+                await sio.emit("meeting_force_mute", {"code": code}, to=psid)
+                await sio.emit(
+                    "meeting_media_state",
+                    {
+                        "code": code,
+                        "sid": psid,
+                        "mic_on": False,
+                        "cam_on": pdata["cam_on"],
+                        "screen_sharing": pdata["screen_sharing"],
+                    },
+                    room=f"meeting:{code}"
+                )
+    elif action == "remove_peer" and target_sid and target_sid in peers:
+        removed = peers.pop(target_sid, None)
+        await sio.emit("meeting_removed", {"code": code, "reason": "Removed by the host"}, to=target_sid)
+        await sio.emit(
+            "meeting_peer_left",
+            {"code": code, "sid": target_sid, "user_id": removed.get("user_id") if removed else None},
+            room=f"meeting:{code}"
+        )
+        try:
+            await sio.leave_room(target_sid, f"meeting:{code}")
+        except Exception:
+            pass
+    elif action == "lower_hand" and target_sid and target_sid in peers:
+        peers[target_sid]["hand_raised"] = False
+        await sio.emit(
+            "meeting_raise_hand",
+            {"code": code, "sid": target_sid, "user_id": peers[target_sid]["user_id"], "name": peers[target_sid]["name"], "raised": False},
+            room=f"meeting:{code}"
         )

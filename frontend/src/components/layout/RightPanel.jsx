@@ -1,28 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import {
   X,
-  Phone,
-  Video,
-  ShieldCheck,
   UserPlus,
   UserMinus,
   LogOut,
-  FileText,
-  Image,
-  Bell,
-  Trash2,
 } from 'lucide-react';
 import Avatar from '../common/Avatar';
 import SignatureEmoji from '../common/SignatureEmoji';
 import { useAuth } from '../../context/AuthContext';
-import { useCall } from '../../context/CallContext';
 import { useSocket } from '../../context/SocketContext';
 import api from '../../services/api';
 
 export default function RightPanel({ conversation, onClose, onGroupUpdated }) {
   const { user } = useAuth();
   const { socket } = useSocket();
-  const { startCall } = useCall();
   const [group, setGroup] = useState(null);
   const [activeTab, setActiveTab] = useState('members'); // 'members', 'media'
   const [showAddMember, setShowAddMember] = useState(false);
@@ -141,43 +132,6 @@ export default function RightPanel({ conversation, onClose, onGroupUpdated }) {
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
             {isGroup ? `${group?.members?.length || 0} members` : `@${otherParticipant?.username || 'user'}`}
           </p>
-
-          {!isGroup && (
-            <div className="flex items-center space-x-3 mt-4">
-              <button
-                onClick={() =>
-                  startCall({
-                    receiverId: otherParticipant?.id,
-                    receiverName: otherParticipant?.full_name,
-                    receiverAvatar: otherParticipant?.profile_picture,
-                    receiverEmoji: otherParticipant?.signature_emoji,
-                    conversationId: conversation.id,
-                    callType: 'audio',
-                  })
-                }
-                className="p-3 rounded-2xl bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white text-[var(--accent)] border border-[var(--border-color)] transition-colors cursor-pointer"
-                title="Audio Call"
-              >
-                <Phone size={18} />
-              </button>
-              <button
-                onClick={() =>
-                  startCall({
-                    receiverId: otherParticipant?.id,
-                    receiverName: otherParticipant?.full_name,
-                    receiverAvatar: otherParticipant?.profile_picture,
-                    receiverEmoji: otherParticipant?.signature_emoji,
-                    conversationId: conversation.id,
-                    callType: 'video',
-                  })
-                }
-                className="p-3 rounded-2xl bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white text-[var(--accent)] border border-[var(--border-color)] transition-colors cursor-pointer"
-                title="Video Call"
-              >
-                <Video size={18} />
-              </button>
-            </div>
-          )}
         </div>
 
         {/* About / Description */}

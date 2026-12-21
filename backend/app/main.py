@@ -15,8 +15,7 @@ from app.api.contacts import router as contacts_router
 from app.api.conversations import router as conversations_router
 from app.api.messages import router as messages_router
 from app.api.groups import router as groups_router
-from app.api.stories import router as stories_router
-from app.api.calls import router as calls_router
+from app.api.meetings import router as meetings_router
 from app.api.polls import router as polls_router
 from app.api.uploads import router as uploads_router
 
@@ -77,8 +76,7 @@ fastapi_app.include_router(contacts_router, prefix=settings.API_V1_STR)
 fastapi_app.include_router(conversations_router, prefix=settings.API_V1_STR)
 fastapi_app.include_router(messages_router, prefix=settings.API_V1_STR)
 fastapi_app.include_router(groups_router, prefix=settings.API_V1_STR)
-fastapi_app.include_router(stories_router, prefix=settings.API_V1_STR)
-fastapi_app.include_router(calls_router, prefix=settings.API_V1_STR)
+fastapi_app.include_router(meetings_router, prefix=settings.API_V1_STR)
 fastapi_app.include_router(polls_router, prefix=settings.API_V1_STR)
 fastapi_app.include_router(uploads_router, prefix=settings.API_V1_STR)
 

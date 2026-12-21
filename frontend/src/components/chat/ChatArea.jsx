@@ -1,21 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Phone,
-  Video,
   Search,
-  MoreVertical,
   Pin,
-  Image,
   Palette,
   ArrowLeft,
   X,
-  Users,
   Trash2,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
-import { useCall } from '../../context/CallContext';
 import Avatar from '../common/Avatar';
 import SignatureEmoji from '../common/SignatureEmoji';
 import MessageBubble from './MessageBubble';
@@ -32,7 +26,6 @@ export default function ChatArea({
 }) {
   const { user } = useAuth();
   const { socket, connected, joinConversation, leaveConversation, emitTyping, onlineUsers } = useSocket();
-  const { startCall } = useCall();
 
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -320,37 +313,10 @@ export default function ChatArea({
     }
   };
 
-  const handleToggleStar = async (messageId) => {
-    try {
-      const res = await api.post(`/messages/${messageId}/star`);
-      setMessages((prev) =>
-        prev.map((m) => (m.id === messageId ? { ...m, is_starred: res.data.is_starred } : m))
-      );
-    } catch {
-      alert('Failed to star message');
-    }
-  };
-
   const handleReact = async (messageId, emoji) => {
     try {
       await api.post(`/messages/${messageId}/react`, { emoji });
     } catch {}
-  };
-
-  // WebRTC Call Triggers
-  const handleStartCall = (callType) => {
-    if (isGroup) {
-      alert('Group calls are currently in preview. Starting 1-on-1 call with admin.');
-      return;
-    }
-    startCall({
-      receiverId: otherParticipant?.id,
-      receiverName: chatTitle,
-      receiverAvatar: chatAvatar,
-      receiverEmoji: chatEmoji,
-      conversationId,
-      callType,
-    });
   };
 
   // Pinned message list
@@ -417,30 +383,8 @@ export default function ChatArea({
           </div>
         </div>
 
-        {/* Action Buttons: Audio Call, Video Call, Wallpaper, Search */}
+        {/* Action Buttons: Search, Wallpaper, Delete */}
         <div className="flex items-center space-x-1 sm:space-x-2 text-[var(--text-secondary)]">
-          {!isGroup && (
-            <>
-              <button
-                type="button"
-                onClick={() => handleStartCall('audio')}
-                className="p-2 rounded-xl hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                title="Start Audio Call"
-              >
-                <Phone size={19} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleStartCall('video')}
-                className="p-2 rounded-xl hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                title="Start Video Call"
-              >
-                <Video size={19} />
-              </button>
-            </>
-          )}
-
           <button
             type="button"
             onClick={() => setShowSearch(!showSearch)}
@@ -541,7 +485,6 @@ export default function ChatArea({
               onEdit={(m) => setEditingMessage(m)}
               onDelete={handleDeleteMessage}
               onPin={handleTogglePin}
-              onStar={handleToggleStar}
               onReact={handleReact}
             />
           ))

@@ -2,14 +2,8 @@ import React from 'react';
 import {
   MessageSquare,
   Users,
-  Compass,
-  Phone,
-  Archive,
-  Star,
+  Video,
   Settings,
-  User,
-  LogOut,
-  Moon,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import Avatar from '../common/Avatar';
@@ -21,10 +15,7 @@ export default function Sidebar({ activeTab, setActiveTab, unreadTotal = 0 }) {
   const navItems = [
     { id: 'chats', label: 'Chats', icon: MessageSquare, badge: unreadTotal > 0 ? unreadTotal : null },
     { id: 'contacts', label: 'Contacts', icon: Users },
-    { id: 'chronicle', label: 'Chronicle', icon: Compass },
-    { id: 'calls', label: 'Calls', icon: Phone },
-    { id: 'archived', label: 'Archived', icon: Archive },
-    { id: 'starred', label: 'Starred', icon: Star },
+    { id: 'meetings', label: 'Meetings', icon: Video },
   ];
 
   return (

@@ -3,7 +3,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
-import { CallProvider } from './context/CallContext';
 
 import WelcomePage from './pages/WelcomePage';
 import LoginPage from './pages/LoginPage';
@@ -38,31 +37,37 @@ export default function App() {
     <ThemeProvider>
       <AuthProvider>
         <SocketProvider>
-          <CallProvider>
-            <BrowserRouter>
-              <Routes>
-                {/* Public Pages */}
-                <Route path="/welcome" element={<WelcomePage />} />
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<RegisterPage />} />
-                <Route path="/verify-otp" element={<OtpVerifyPage />} />
-                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <BrowserRouter>
+            <Routes>
+              {/* Public Pages */}
+              <Route path="/welcome" element={<WelcomePage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route path="/verify-otp" element={<OtpVerifyPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
-                {/* Protected Dashboard */}
-                <Route
-                  path="/"
-                  element={
-                    <ProtectedRoute>
-                      <ChatDashboard />
-                    </ProtectedRoute>
-                  }
-                />
+              {/* Protected Dashboard & Meeting Links */}
+              <Route
+                path="/"
+                element={
+                  <ProtectedRoute>
+                    <ChatDashboard />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/meet/:code"
+                element={
+                  <ProtectedRoute>
+                    <ChatDashboard />
+                  </ProtectedRoute>
+                }
+              />
 
-                {/* Fallback */}
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </BrowserRouter>
-          </CallProvider>
+              {/* Fallback */}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </BrowserRouter>
         </SocketProvider>
       </AuthProvider>
     </ThemeProvider>

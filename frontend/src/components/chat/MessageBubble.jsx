@@ -4,7 +4,6 @@ import {
   CheckCheck,
   Clock,
   Pin,
-  Star,
   MoreVertical,
   Reply,
   Copy,
@@ -33,7 +32,6 @@ export default function MessageBubble({
   onEdit,
   onDelete,
   onPin,
-  onStar,
   onReact,
 }) {
   const { user } = useAuth();
@@ -119,18 +117,15 @@ export default function MessageBubble({
               : 'bg-[var(--bubble-other)] text-[var(--bubble-other-text)] rounded-tl-sm border border-[var(--border-subtle)]'
           }`}
         >
-        {/* Pinned & Starred Badges */}
-        <div className="flex items-center space-x-1.5 mb-1">
-          {message.is_pinned && (
+        {/* Pinned Badge */}
+        {message.is_pinned && (
+          <div className="flex items-center space-x-1.5 mb-1">
             <span className="flex items-center space-x-1 text-[10px] font-semibold text-amber-300">
               <Pin size={10} className="fill-amber-300" />
               <span>Pinned</span>
             </span>
-          )}
-          {message.is_starred && (
-            <Star size={10} className="fill-amber-400 text-amber-400" />
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Reply Preview */}
         {message.reply_to && (
@@ -338,20 +333,6 @@ export default function MessageBubble({
               >
                 <Copy size={14} />
                 <span>Copy</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onStar(message.id);
-                  setShowMenu(false);
-                }}
-                className={`flex items-center space-x-2 px-3 py-1.5 text-xs hover:bg-[var(--bg-hover)] cursor-pointer ${
-                  message.is_starred ? 'text-amber-400' : 'text-[var(--text-primary)]'
-                }`}
-              >
-                <Star size={14} />
-                <span>{message.is_starred ? 'Unstar' : 'Star'}</span>
               </button>
 
               <button

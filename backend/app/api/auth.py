@@ -74,7 +74,7 @@ async def register(req: RegisterRequest):
         "phone_verified": True,
         "password_hash": hash_password(req.password),
         "profile_picture": req.profile_picture or "",
-        "about": req.about or "Hey there! I am using Confab.",
+        "about": req.about or "Hey there! I am using Lax360.",
         "signature_emoji": req.signature_emoji or "🚀",
         "theme": "night",
         "privacy_settings": {

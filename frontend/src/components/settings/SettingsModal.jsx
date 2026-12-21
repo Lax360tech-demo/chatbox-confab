@@ -106,7 +106,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                 { id: 'appearance', label: 'Appearance', icon: Palette },
                 { id: 'privacy', label: 'Privacy & Security', icon: Shield },
                 { id: 'notifications', label: 'Notifications', icon: Bell },
-                { id: 'help', label: 'About Confab', icon: HelpCircle },
+                { id: 'help', label: 'About Lax360', icon: HelpCircle },
               ].map((item) => {
                 const Icon = item.icon;
                 const isActive = activeSection === item.id;
@@ -130,7 +130,7 @@ export default function SettingsModal({ isOpen, onClose }) {
 
           <button
             onClick={() => {
-              if (window.confirm('Log out from Confab?')) logout();
+              if (window.confirm('Log out from Lax360?')) logout();
             }}
             className="w-full mt-4 flex items-center space-x-2 px-3 py-2 rounded-xl text-xs font-semibold text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
           >
@@ -193,7 +193,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                     </button>
                   </div>
                   <p className="text-[11px] text-[var(--text-muted)] mb-2">
-                    Displayed prominently right next to your display name across Confab.
+                    Displayed prominently right next to your display name across Lax360.
                   </p>
                   <div className="flex items-center space-x-2">
                     {SIGNATURE_EMOJI_SUGGESTIONS.map((em) => (
@@ -412,16 +412,16 @@ export default function SettingsModal({ isOpen, onClose }) {
               </div>
             )}
 
-            {/* 5. About Confab */}
+            {/* 5. About Lax360 */}
             {activeSection === 'help' && (
               <div className="text-center py-6 space-y-3">
                 <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-[var(--accent)] to-purple-500 text-white flex items-center justify-center mx-auto shadow-lg">
                   <MessageSquare size={32} />
                 </div>
-                <h4 className="text-lg font-bold text-[var(--text-primary)]">CONFAB</h4>
+                <h4 className="text-lg font-bold text-[var(--text-primary)]">LAX360</h4>
                 <p className="text-xs text-[var(--accent)] font-semibold">Connect Beyond Conversations.</p>
                 <p className="text-xs text-[var(--text-muted)] max-w-sm mx-auto leading-relaxed">
-                  Confab is a modern personal and team communication platform with real-time messaging, WebSockets, HD video meetings with screen sharing, polls, and custom themes.
+                  Lax360 is a modern personal and team communication platform with real-time messaging, WebSockets, HD video meetings with screen sharing, polls, and custom themes.
                 </p>
                 <div className="text-[11px] text-[var(--text-muted)] pt-4 border-t border-[var(--border-subtle)]">
                   Version 1.0.0 (Commercial Grade) • Built with FastAPI, MongoDB, React & Tailwind

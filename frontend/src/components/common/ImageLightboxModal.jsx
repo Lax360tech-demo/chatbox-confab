@@ -38,7 +38,7 @@ export default function ImageLightboxModal({ isOpen, src, alt = 'Image preview',
     e.stopPropagation();
     const link = document.createElement('a');
     link.href = src;
-    link.download = alt.replace(/\s+/g, '_') || 'confab_image';
+    link.download = alt.replace(/\s+/g, '_') || 'lax360_image';
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     document.body.appendChild(link);

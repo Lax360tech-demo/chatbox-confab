@@ -156,7 +156,7 @@ export default function ContactList({
                           // fallback
                         }
                         navigator.clipboard?.writeText(
-                          `Hey ${contact.contact_name}, connect with me on Confab! Download and join at https://chatbox-confab.vercel.app`
+                          `Hey ${contact.contact_name}, connect with me on Lax360! Download and join at https://chatbox-confab.vercel.app`
                         );
                         alert(`Invite copied for ${contact.contact_name}!`);
                       }}

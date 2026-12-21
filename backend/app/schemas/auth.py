@@ -15,7 +15,7 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., min_length=6, max_length=100)
     profile_picture: Optional[str] = None
     signature_emoji: Optional[str] = "🚀"
-    about: Optional[str] = "Hey there! I am using Confab."
+    about: Optional[str] = "Hey there! I am using Lax360."
 
 class LoginRequest(BaseModel):
     identifier: str = Field(..., description="Mobile number with country code OR username")

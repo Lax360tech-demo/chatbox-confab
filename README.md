@@ -1,4 +1,4 @@
-# CONFAB — Connect Beyond Conversations
+# LAX360 — Connect Beyond Conversations
 
 > A modern, premium real-time messaging web platform inspired by WhatsApp, Telegram, and Instagram.
 
@@ -14,9 +14,9 @@
 
 ### 2. Contact Management & Verification
 - **Add Contacts**: Add contacts via phone number with automatic duplicate checking and format validation.
-- **Confab Registration Verification**: Checks if a phone number belongs to an existing registered Confab user.
+- **Lax360 Registration Verification**: Checks if a phone number belongs to an existing registered Lax360 user.
   - If registered: Displays profile, username, signature emoji, and enables instant 1-on-1 chat.
-  - If unregistered: Displays "Not on Confab yet" with a one-click "Invite to Confab" option. Automatically enables chat without re-adding when they register.
+  - If unregistered: Displays "Not on Lax360 yet" with a one-click "Invite to Lax360" option. Automatically enables chat without re-adding when they register.
 - **My Lists (Custom Categories)**: Organize contacts into Favorites, Personal, Business, Family, Friends, or custom lists.
 - **Edit & Delete Contacts**: Change saved contact display names and categories.
 
@@ -45,12 +45,9 @@
 - **Automatic Sync**: New groups automatically appear in every member's conversation list in real-time.
 - **Role Permissions**: Creator, Admin, and Member roles with member removal/addition controls.
 
-### 6. Chronicle (Confab Stories)
-- **24-Hour Expiration**: Automatic server-side expiration after 24 hours.
-- **Photo, Video & Text Stories**: Custom gradient backgrounds, captions, and emojis.
-- **Interactive Viewer**: Progress bars, pause on hold, next/previous navigation.
-- **Reactions & Replies**: Quick emoji reactions and direct private chat replies.
-- **Viewers Tracking**: See who viewed your story with timestamps.
+### 6. Meetings & Notifications (Google Meet & Teams Style)
+- **Instant & Scheduled Meetings**: Unique meeting codes, direct `/meet/:code` join links, pre-join camera/mic green room, screen sharing, raise hand, floating reactions, in-meeting persisted chat, and host controls.
+- **Real-Time Team Notifications**: Scheduling or updating a meeting notifies all team members with persisted in-app notifications, unread badge, and optional desktop alerts.
 
 ### 7. WebRTC Audio & Video Calls
 - **Real-Time Calling**: Peer-to-peer audio and video calling powered by WebRTC and STUN servers.

@@ -335,7 +335,7 @@ export default function ChatDashboard() {
         Notification.permission === 'granted'
       ) {
         try {
-          new Notification(notif.title || 'Confab Notification', {
+          new Notification(notif.title || 'Lax360 Notification', {
             body: notif.message || '',
           });
         } catch {}
@@ -414,7 +414,7 @@ export default function ChatDashboard() {
   const handleStartInstantMeeting = async () => {
     setStartingInstant(true);
     try {
-      const firstName = user?.full_name?.split(' ')[0] || 'Confab';
+      const firstName = user?.full_name?.split(' ')[0] || 'Lax360';
       const res = await api.post('/meetings', {
         title: `${firstName}'s Instant Meeting`,
         description: '',
@@ -567,7 +567,7 @@ export default function ChatDashboard() {
             <div className="p-4 border-b border-[var(--border-subtle)] space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-[22px] font-bold tracking-tight text-[var(--accent)] select-none">
-                  Confab
+                  Lax360
                 </h2>
 
                 <div className="flex items-center space-x-1.5">
@@ -791,7 +791,7 @@ export default function ChatDashboard() {
             <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-[var(--accent)] to-teal-400 text-white flex items-center justify-center mb-4 shadow-xl shadow-[var(--accent)]/20">
               <MessageSquare size={40} />
             </div>
-            <h3 className="text-2xl font-black text-[var(--text-primary)]">CONFAB</h3>
+            <h3 className="text-2xl font-black text-[var(--text-primary)]">LAX360</h3>
             <p className="text-xs font-semibold text-[var(--accent)] uppercase tracking-widest mt-1">
               Connect Beyond Conversations
             </p>

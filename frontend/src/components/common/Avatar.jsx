@@ -36,7 +36,7 @@ export default function Avatar({ src, name, size = 'md', isOnline = false, class
       'from-violet-600 to-fuchsia-600',
     ];
     let hash = 0;
-    const str = nameStr || 'Confab';
+    const str = nameStr || 'Lax360';
     for (let i = 0; i < str.length; i++) {
       hash = str.charCodeAt(i) + ((hash << 5) - hash);
     }

@@ -98,7 +98,7 @@ export default function RegisterPage() {
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[var(--accent)] to-teal-400 text-white flex items-center justify-center shadow-lg shadow-[var(--accent)]/20 mb-3">
             <MessageSquare size={24} />
           </div>
-          <h2 className="text-2xl font-bold text-[var(--text-primary)]">Join Confab</h2>
+          <h2 className="text-2xl font-bold text-[var(--text-primary)]">Join Lax360</h2>
           <p className="text-xs text-[var(--text-muted)] mt-1">Connect Beyond Conversations.</p>
         </div>
 
@@ -113,7 +113,7 @@ export default function RegisterPage() {
           {/* Avatar and Emoji */}
           <div className="flex items-center justify-center space-x-6 pb-2">
             <div className="relative group cursor-pointer">
-              <Avatar src={profilePic} name={fullName || 'Confab'} size="xl" />
+              <Avatar src={profilePic} name={fullName || 'Lax360'} size="xl" />
               <label className="absolute inset-0 bg-black/60 rounded-full flex flex-col items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
                 <Upload size={18} />
                 <span className="text-[9px] mt-0.5">Photo</span>

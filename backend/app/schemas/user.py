@@ -36,7 +36,7 @@ class UserResponse(BaseModel):
     phone_number: str
     phone_verified: bool = True
     profile_picture: Optional[str] = None
-    about: Optional[str] = "Hey there! I am using Confab."
+    about: Optional[str] = "Hey there! I am using Lax360."
     signature_emoji: Optional[str] = "🚀"
     theme: str = "night"
     privacy_settings: Dict[str, Any] = {}

@@ -142,7 +142,7 @@ export default function RightPanel({ conversation, onClose, onGroupUpdated }) {
           <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
             {isGroup
               ? group?.description || 'No description provided.'
-              : otherParticipant?.about || 'Hey there! I am using Confab.'}
+              : otherParticipant?.about || 'Hey there! I am using Lax360.'}
           </p>
         </div>
 

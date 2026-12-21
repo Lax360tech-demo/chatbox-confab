@@ -6,7 +6,7 @@ from app.core.config import settings
 from app.core.security import decode_token
 from app.database.mongodb import get_database
 
-logger = logging.getLogger("confab.socket")
+logger = logging.getLogger("lax360.socket")
 
 # Allowed origins for Socket.IO WebSockets in production and development
 allowed_socket_origins = [
@@ -273,7 +273,7 @@ async def meeting_join(sid, data):
 
     # Fetch user profile and meeting info
     is_host = False
-    user_name = data.get("user_name") or "Confab User"
+    user_name = data.get("user_name") or "Lax360 User"
     user_avatar = data.get("user_avatar") or ""
     user_emoji = data.get("user_emoji") or "🚀"
     try:

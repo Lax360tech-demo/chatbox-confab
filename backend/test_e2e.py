@@ -78,7 +78,7 @@ def run_tests():
     else:
         assert r.status_code == 200, f"Add contact failed: {r.text}"
         contact_priya = r.json()
-    assert contact_priya["registration_status"] == "registered", "Expected Priya to be recognized as registered Confab user!"
+    assert contact_priya["registration_status"] == "registered", "Expected Priya to be recognized as registered Lax360 user!"
     print("Contact added & confirmed registered! Username:", contact_priya["username"], "Emoji:", contact_priya["signature_emoji"])
 
     print("\n>>> 7. User 1 creates/retrieves 1-to-1 conversation with User 2...")
@@ -95,7 +95,7 @@ def run_tests():
     r = client.post(f"{BASE_URL}/messages", json={
         "conversation_id": conv_id,
         "message_type": "text",
-        "content": "Hello Priya! Welcome to Confab! 🚀"
+        "content": "Hello Priya! Welcome to Lax360! 🚀"
     }, headers=headers1)
     assert r.status_code == 200, f"Send message failed: {r.text}"
     msg = r.json()
@@ -114,7 +114,7 @@ def run_tests():
 
     print("\n>>> 11. Creating Group Chat with User 1 & User 2...")
     r = client.post(f"{BASE_URL}/groups", json={
-        "group_name": "Confab Pioneers 💫",
+        "group_name": "Lax360 Pioneers 💫",
         "description": "Official pioneers group.",
         "member_ids": [user2_id]
     }, headers=headers1)
@@ -127,7 +127,7 @@ def run_tests():
     print("\n>>> 12. Creating Poll inside Group Chat...")
     r = client.post(f"{BASE_URL}/polls", json={
         "conversation_id": group_conv_id,
-        "question": "Which theme do you prefer for Confab?",
+        "question": "Which theme do you prefer for Lax360?",
         "options": ["Night Mode (Obsidian)", "Ocean Blue", "Forest Green", "Lavender"],
         "allow_multiple": False
     }, headers=headers1)
@@ -146,7 +146,7 @@ def run_tests():
     r = client.post(f"{BASE_URL}/stories", json={
         "media_url": "text_mode",
         "media_type": "text",
-        "caption": "Launching Confab today! Connect Beyond Conversations 🌟",
+        "caption": "Launching Lax360 today! Connect Beyond Conversations 🌟",
         "background_color": "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
         "visibility": "contacts"
     }, headers=headers1)
@@ -174,7 +174,7 @@ def run_tests():
     print("\n>>> 18. Testing User Profile Update & Persistence...")
     r = client.put(f"{BASE_URL}/users/me", json={
         "full_name": "Rajesh Kumar (Pioneer)",
-        "about": "Building the future of messaging on Confab.",
+        "about": "Building the future of messaging on Lax360.",
         "signature_emoji": "🚀"
     }, headers=headers1)
     assert r.status_code == 200, f"Profile update failed: {r.text}"

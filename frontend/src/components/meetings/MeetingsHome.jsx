@@ -86,7 +86,7 @@ export default function MeetingsHome({
           <div className="relative z-10 max-w-2xl space-y-4">
             <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-[var(--accent-light)] text-[var(--accent)] text-[11px] font-bold uppercase tracking-wider">
               <Sparkles size={13} />
-              <span>Confab Meetings</span>
+              <span>Lax360 Meetings</span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-[var(--text-primary)] leading-tight">

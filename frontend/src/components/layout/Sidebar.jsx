@@ -31,7 +31,7 @@ export default function Sidebar({
         <button
           onClick={() => setActiveTab('chats')}
           className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[var(--accent)] to-purple-500 flex items-center justify-center text-white shadow-lg transition-transform hover:scale-105 cursor-pointer relative group"
-          title="Confab - Connect Beyond Conversations"
+          title="Lax360 - Connect Beyond Conversations"
         >
           <MessageSquare size={24} className="group-hover:scale-105 transition-transform" />
           <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-emerald-400 rounded-full border-2 border-[var(--bg-sidebar)]" />

@@ -41,7 +41,7 @@ export default function LoginPage() {
             <MessageSquare size={24} />
           </div>
           <h2 className="text-2xl font-bold text-[var(--text-primary)]">Welcome Back</h2>
-          <p className="text-xs text-[var(--text-muted)] mt-1">Sign in to your Confab account.</p>
+          <p className="text-xs text-[var(--text-muted)] mt-1">Sign in to your Lax360 account.</p>
         </div>
 
         {error && (

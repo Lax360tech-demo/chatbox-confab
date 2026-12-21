@@ -21,21 +21,21 @@ from app.api.polls import router as polls_router
 from app.api.uploads import router as uploads_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-logger = logging.getLogger("confab")
+logger = logging.getLogger("lax360")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup: Connect to MongoDB Atlas
-    logger.info("Initializing Confab server and database connection...")
+    logger.info("Initializing Lax360 server and database connection...")
     await connect_to_mongo()
     yield
     # Shutdown
-    logger.info("Shutting down Confab API server...")
+    logger.info("Shutting down Lax360 API server...")
     await close_mongo_connection()
 
 fastapi_app = FastAPI(
     title=settings.PROJECT_NAME,
-    description="Confab - Connect Beyond Conversations. Real-Time Messaging Platform API.",
+    description="Lax360 - Connect Beyond Conversations. Real-Time Messaging Platform API.",
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
@@ -94,7 +94,7 @@ async def health_check():
     
     return {
         "status": "ok" if db_status == "connected" else "degraded",
-        "service": "Confab Backend API",
+        "service": "Lax360 Backend API",
         "database": db_status
     }
 
@@ -106,7 +106,7 @@ else:
     @fastapi_app.get("/")
     async def root():
         return {
-            "app": "CONFAB",
+            "app": "LAX360",
             "tagline": "Connect Beyond Conversations",
             "version": "1.0.0",
             "status": "online",

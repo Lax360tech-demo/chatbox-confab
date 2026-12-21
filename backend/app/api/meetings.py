@@ -13,7 +13,7 @@ from app.schemas.meeting import MeetingCreateRequest, MeetingUpdateRequest, Meet
 from app.api.notifications import serialize_notification
 from app.sockets.socket_manager import sio, get_meeting_participant_count
 
-logger = logging.getLogger("confab.meetings")
+logger = logging.getLogger("lax360.meetings")
 router = APIRouter(prefix="/meetings", tags=["Meetings"])
 
 
@@ -46,14 +46,14 @@ def _serialize_dt(val) -> Optional[str]:
 
 async def _get_user_brief(db, user_id: str) -> dict:
     if not user_id:
-        return {"id": "", "full_name": "Confab User", "profile_picture": "", "signature_emoji": "🚀"}
+        return {"id": "", "full_name": "Lax360 User", "profile_picture": "", "signature_emoji": "🚀"}
     query = {"_id": ObjectId(user_id)} if ObjectId.is_valid(str(user_id)) else {"_id": str(user_id)}
     u = await db.users.find_one(query, {"full_name": 1, "username": 1, "profile_picture": 1, "signature_emoji": 1})
     if not u:
-        return {"id": str(user_id), "full_name": "Confab User", "profile_picture": "", "signature_emoji": "🚀"}
+        return {"id": str(user_id), "full_name": "Lax360 User", "profile_picture": "", "signature_emoji": "🚀"}
     return {
         "id": str(u["_id"]),
-        "full_name": u.get("full_name", "Confab User"),
+        "full_name": u.get("full_name", "Lax360 User"),
         "username": u.get("username", ""),
         "profile_picture": u.get("profile_picture", ""),
         "signature_emoji": u.get("signature_emoji", "🚀"),
@@ -150,7 +150,7 @@ async def _format_meeting(db, doc: dict) -> dict:
     return {
         "id": str(doc["_id"]),
         "code": code,
-        "title": doc.get("title", "Confab Meeting"),
+        "title": doc.get("title", "Lax360 Meeting"),
         "description": doc.get("description", ""),
         "host_id": str(doc.get("host_id", "")),
         "host_name": doc.get("host_name", "Host"),

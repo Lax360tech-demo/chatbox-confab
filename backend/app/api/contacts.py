@@ -50,7 +50,7 @@ async def add_contact(req: ContactCreateRequest, current_user_id: str = Depends(
             detail="You cannot add your own mobile number as a contact."
         )
 
-    # 3. Check whether mobile number belongs to an existing registered Confab user
+    # 3. Check whether mobile number belongs to an existing registered Lax360 user
     registered_user = await db.users.find_one(get_phone_search_filter(normalized_phone))
 
     # 4. Check if contact already saved by this user

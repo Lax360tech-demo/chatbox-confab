@@ -9,7 +9,7 @@ from app.schemas.message import MessageSendRequest, MessageEditRequest, MessageR
 from app.sockets.socket_manager import sio, get_user_sids
 from app.utils.helpers import serialize_doc
 
-logger = logging.getLogger("confab.messages")
+logger = logging.getLogger("lax360.messages")
 router = APIRouter(prefix="/messages", tags=["Messages"])
 
 async def broadcast_to_conversation_and_participants(db, conv_id: str, event: str, data: dict):

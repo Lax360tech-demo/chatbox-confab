@@ -7,7 +7,7 @@ import certifi
 
 from app.core.config import settings
 
-logger = logging.getLogger("confab.db")
+logger = logging.getLogger("lax360.db")
 
 class Database:
     client: Optional[AsyncIOMotorClient] = None

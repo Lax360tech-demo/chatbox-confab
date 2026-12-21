@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from app.database.mongodb import get_database
 from app.core.config import settings
 
-logger = logging.getLogger("confab.otp")
+logger = logging.getLogger("lax360.otp")
 
 class OTPService:
     @staticmethod

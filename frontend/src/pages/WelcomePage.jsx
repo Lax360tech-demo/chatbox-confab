@@ -15,7 +15,7 @@ export default function WelcomePage() {
             <MessageSquare size={24} />
           </div>
           <div>
-            <h1 className="text-xl font-black tracking-tight text-[var(--text-primary)]">CONFAB</h1>
+            <h1 className="text-xl font-black tracking-tight text-[var(--text-primary)]">LAX360</h1>
             <p className="text-[10px] text-[var(--accent)] font-bold tracking-wider uppercase">
               Connect Beyond Conversations
             </p>
@@ -99,7 +99,7 @@ export default function WelcomePage() {
 
       {/* Footer */}
       <footer className="relative z-10 max-w-6xl mx-auto w-full text-center text-xs text-[var(--text-muted)] pt-6 border-t border-[var(--border-subtle)]">
-        © 2026 CONFAB Platform. Built with Python FastAPI, MongoDB Atlas, React & WebSockets.
+        © 2026 LAX360 Platform. Built with Python FastAPI, MongoDB Atlas, React & WebSockets.
       </footer>
     </div>
   );

@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, status, Depends
 from app.database.mongodb import get_database
 from app.core.security import get_current_user_id
 
-logger = logging.getLogger("confab.notifications")
+logger = logging.getLogger("lax360.notifications")
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
 
 

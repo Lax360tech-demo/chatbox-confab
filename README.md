@@ -1,4 +1,4 @@
-# LAX360 — Connect Beyond Conversations
+# LAX360 MEETINGS — Connect Beyond Conversations
 
 > A modern, premium real-time messaging web platform inspired by WhatsApp, Telegram, and Instagram.
 
@@ -14,9 +14,9 @@
 
 ### 2. Contact Management & Verification
 - **Add Contacts**: Add contacts via phone number with automatic duplicate checking and format validation.
-- **Lax360 Registration Verification**: Checks if a phone number belongs to an existing registered Lax360 user.
+- **Lax360 Meetings Registration Verification**: Checks if a phone number belongs to an existing registered Lax360 Meetings user.
   - If registered: Displays profile, username, signature emoji, and enables instant 1-on-1 chat.
-  - If unregistered: Displays "Not on Lax360 yet" with a one-click "Invite to Lax360" option. Automatically enables chat without re-adding when they register.
+  - If unregistered: Displays "Not on Lax360 Meetings yet" with a one-click "Invite to Lax360 Meetings" option. Automatically enables chat without re-adding when they register.
 - **My Lists (Custom Categories)**: Organize contacts into Favorites, Personal, Business, Family, Friends, or custom lists.
 - **Edit & Delete Contacts**: Change saved contact display names and categories.
 

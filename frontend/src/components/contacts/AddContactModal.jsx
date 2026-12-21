@@ -132,7 +132,7 @@ export default function AddContactModal({ isOpen, onClose, onContactAdded, onSta
                   </div>
                   <p className="text-xs text-[var(--text-secondary)]">@{savedContact.username}</p>
                   <span className="mt-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                    Lax360 Member
+                    Lax360 Meetings Member
                   </span>
 
                   <button
@@ -152,20 +152,20 @@ export default function AddContactModal({ isOpen, onClose, onContactAdded, onSta
                     {savedContact.contact_name} ({savedContact.phone_number})
                   </p>
                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30 mb-3">
-                    Not on Lax360 yet
+                    Not on Lax360 Meetings yet
                   </span>
                   <p className="text-xs text-[var(--text-muted)] text-center mb-4">
-                    This person hasn't registered on Lax360. You will automatically be able to message them as soon as they sign up!
+                    This person hasn't registered on Lax360 Meetings. You will automatically be able to message them as soon as they sign up!
                   </p>
                   <button
                     onClick={() => {
-                      navigator.clipboard?.writeText(`Hey! Join me on Lax360 - Connect Beyond Conversations.`);
+                      navigator.clipboard?.writeText(`Hey! Join me on Lax360 Meetings - Connect Beyond Conversations.`);
                       alert('Invite message copied to clipboard!');
                     }}
                     className="w-full py-2.5 px-4 rounded-xl bg-[var(--bg-hover)] hover:bg-[var(--bg-active)] text-[var(--text-primary)] font-medium flex items-center justify-center space-x-2 border border-[var(--border-color)] cursor-pointer transition-all"
                   >
                     <Share2 size={18} />
-                    <span>Invite to Lax360</span>
+                    <span>Invite to Lax360 Meetings</span>
                   </button>
                 </div>
               )}
@@ -269,13 +269,13 @@ export default function AddContactModal({ isOpen, onClose, onContactAdded, onSta
                 </div>
                 {liveCheck.checking && (
                   <p className="text-[11px] text-[var(--accent)] mt-1.5 flex items-center space-x-1 animate-pulse">
-                    <span>Checking Lax360 registration status...</span>
+                    <span>Checking Lax360 Meetings registration status...</span>
                   </p>
                 )}
                 {!liveCheck.checking && liveCheck.registered === true && (
                   <div className="mt-2 p-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs flex items-center justify-between">
                     <span className="flex items-center space-x-1.5 font-medium">
-                      <span>On Lax360: <b>@{liveCheck.user?.username}</b></span>
+                      <span>On Lax360 Meetings: <b>@{liveCheck.user?.username}</b></span>
                       <SignatureEmoji emoji={liveCheck.user?.signature_emoji} />
                     </span>
                     <span className="text-[10px] bg-emerald-500/20 px-1.5 py-0.5 rounded font-bold uppercase">Ready to Chat</span>
@@ -283,7 +283,7 @@ export default function AddContactModal({ isOpen, onClose, onContactAdded, onSta
                 )}
                 {!liveCheck.checking && liveCheck.registered === false && (
                   <p className="text-[11px] text-amber-400/90 mt-1.5 flex items-center space-x-1">
-                    <span>ℹ️ Not on Lax360 yet (You can invite them once saved).</span>
+                    <span>ℹ️ Not on Lax360 Meetings yet (You can invite them once saved).</span>
                   </p>
                 )}
                 {!liveCheck.checking && liveCheck.registered === null && (

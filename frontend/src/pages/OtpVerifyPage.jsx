@@ -121,7 +121,7 @@ export default function OtpVerifyPage() {
             disabled={loading || otp.length < 4}
             className="w-full py-3 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-bold text-sm shadow-lg shadow-[var(--accent)]/30 flex items-center justify-center space-x-2 disabled:opacity-50 transition-all cursor-pointer"
           >
-            <span>{loading ? 'Verifying...' : 'Verify & Enter Lax360'}</span>
+            <span>{loading ? 'Verifying...' : 'Verify & Enter Lax360 Meetings'}</span>
             <ArrowRight size={16} />
           </button>
         </form>

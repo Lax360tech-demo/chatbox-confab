@@ -137,7 +137,7 @@ export default function CreateGroupModal({ isOpen, onClose, contacts, onGroupCre
 
             {registeredContacts.length === 0 ? (
               <p className="text-xs text-[var(--text-muted)] p-3 text-center bg-[var(--bg-card)] rounded-xl border border-[var(--border-subtle)]">
-                No registered contacts found. Add contacts with registered Lax360 numbers first.
+                No registered contacts found. Add contacts with registered Lax360 Meetings numbers first.
               </p>
             ) : (
               <div className="max-h-48 overflow-y-auto space-y-1.5 border border-[var(--border-subtle)] rounded-xl p-2 bg-[var(--bg-card)]">

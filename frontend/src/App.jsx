@@ -19,7 +19,7 @@ function ProtectedRoute({ children }) {
       <div className="h-screen w-screen flex items-center justify-center bg-[var(--bg-main)] text-[var(--text-muted)] text-sm">
         <div className="flex flex-col items-center space-y-3">
           <div className="w-10 h-10 border-4 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
-          <p className="font-semibold text-xs text-[var(--accent)]">LAX360</p>
+          <p className="font-semibold text-xs text-[var(--accent)]">LAX360 MEETINGS</p>
         </div>
       </div>
     );

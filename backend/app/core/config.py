@@ -14,7 +14,7 @@ else:
         load_dotenv(dotenv_path=root_env)
 
 class Settings:
-    PROJECT_NAME: str = os.getenv("PROJECT_NAME", "LAX360")
+    PROJECT_NAME: str = os.getenv("PROJECT_NAME", "LAX360 MEETINGS")
     API_V1_STR: str = os.getenv("API_V1_STR", "/api")
     SECRET_KEY: str = os.getenv("SECRET_KEY", "confab_super_secret_jwt_key_premium_messenger_2026_change_in_production")
     ALGORITHM: str = os.getenv("ALGORITHM", "HS256")

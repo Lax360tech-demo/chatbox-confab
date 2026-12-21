@@ -23,6 +23,7 @@ import MeetingsHome from '../components/meetings/MeetingsHome';
 import ScheduleMeetingModal from '../components/meetings/ScheduleMeetingModal';
 import MeetingPreJoinModal from '../components/meetings/MeetingPreJoinModal';
 import MeetingRoom from '../components/meetings/MeetingRoom';
+import NotificationsPanel from '../components/notifications/NotificationsPanel';
 import AddContactModal from '../components/contacts/AddContactModal';
 import EditContactModal from '../components/contacts/EditContactModal';
 import CreateGroupModal from '../components/groups/CreateGroupModal';
@@ -59,6 +60,10 @@ export default function ChatDashboard() {
   const [preJoinMeeting, setPreJoinMeeting] = useState(null);
   const [activeMeetingSession, setActiveMeetingSession] = useState(null); // { meeting, micOn, camOn }
   const [inviteToast, setInviteToast] = useState(null);
+
+  // Notifications state
+  const [notifications, setNotifications] = useState([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   // Modal triggers
   const [showAddContact, setShowAddContact] = useState(false);
@@ -110,11 +115,23 @@ export default function ChatDashboard() {
     }
   }, []);
 
+  // Fetch notifications
+  const fetchNotifications = useCallback(async () => {
+    try {
+      const res = await api.get('/notifications');
+      setNotifications(res.data?.notifications || []);
+      setUnreadNotifications(res.data?.unread_count || 0);
+    } catch (err) {
+      console.error('Failed to load notifications:', err);
+    }
+  }, []);
+
   useEffect(() => {
     fetchConversations();
     fetchContacts();
     fetchCategories();
     fetchMeetings();
+    fetchNotifications();
   }, []);
 
   // Handle direct /meet/:code URL links
@@ -303,6 +320,40 @@ export default function ChatDashboard() {
       setInviteToast(meeting);
     };
 
+    const handleNotificationNew = (notif) => {
+      if (!notif?.id) return;
+      setNotifications((prev) => {
+        if (prev.some((n) => n.id === notif.id)) return prev;
+        return [notif, ...prev];
+      });
+      setUnreadNotifications((c) => c + 1);
+
+      // Show native browser desktop notification if user enabled it
+      if (
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          new Notification(notif.title || 'Confab Notification', {
+            body: notif.message || '',
+          });
+        } catch {}
+      }
+
+      // Show floating in-app toast for meeting notifications
+      if (notif.meeting_code) {
+        setInviteToast({
+          code: notif.meeting_code,
+          title: notif.meeting_title || notif.title,
+          host_name: notif.host_name || 'Host',
+          host_emoji: notif.host_emoji || '🚀',
+          scheduled_at: notif.scheduled_at,
+          isNotification: true,
+        });
+      }
+    };
+
     socket.on('conversation_update', handleConversationUpdate);
     socket.on('receive_message', handleReceiveMessage);
     socket.on('group_created', handleUpdate);
@@ -313,6 +364,7 @@ export default function ChatDashboard() {
     socket.on('user_profile_updated', handleUserProfileUpdated);
     socket.on('message_read', handleMessageRead);
     socket.on('meeting_invited', handleMeetingInvited);
+    socket.on('notification_new', handleNotificationNew);
 
     return () => {
       socket.off('conversation_update', handleConversationUpdate);
@@ -325,6 +377,7 @@ export default function ChatDashboard() {
       socket.off('user_profile_updated', handleUserProfileUpdated);
       socket.off('message_read', handleMessageRead);
       socket.off('meeting_invited', handleMeetingInvited);
+      socket.off('notification_new', handleNotificationNew);
     };
   }, [socket, user?.id, fetchConversations]);
 
@@ -366,6 +419,7 @@ export default function ChatDashboard() {
         title: `${firstName}'s Instant Meeting`,
         description: '',
         is_instant: true,
+        notify_all_members: false,
         duration_minutes: 60,
         allow_chat: true,
         allow_screen_share: true,
@@ -383,6 +437,59 @@ export default function ChatDashboard() {
   const handleOpenPreJoin = (meeting) => {
     setPreJoinMeeting(meeting);
     setInviteToast(null);
+  };
+
+  const handleOpenMeetingByCode = async (code) => {
+    try {
+      const res = await api.get(`/meetings/${encodeURIComponent(code)}`);
+      if (res.data.status === 'ended') {
+        alert('This meeting has already ended.');
+        return;
+      }
+      setActiveTab('meetings');
+      setPreJoinMeeting(res.data);
+      setInviteToast(null);
+    } catch {
+      alert('Meeting not found or may have been deleted.');
+    }
+  };
+
+  const handleMarkNotificationRead = async (notificationId) => {
+    try {
+      await api.post(`/notifications/${notificationId}/read`);
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notificationId ? { ...n, is_read: true } : n))
+      );
+      setUnreadNotifications((c) => Math.max(0, c - 1));
+    } catch {}
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    try {
+      await api.post('/notifications/read-all');
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      setUnreadNotifications(0);
+    } catch {}
+  };
+
+  const handleDeleteNotification = async (notificationId) => {
+    try {
+      const target = notifications.find((n) => n.id === notificationId);
+      await api.delete(`/notifications/${notificationId}`);
+      setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
+      if (target && !target.is_read) {
+        setUnreadNotifications((c) => Math.max(0, c - 1));
+      }
+    } catch {}
+  };
+
+  const handleClearNotifications = async () => {
+    if (!window.confirm('Clear all notifications?')) return;
+    try {
+      await api.delete('/notifications');
+      setNotifications([]);
+      setUnreadNotifications(0);
+    } catch {}
   };
 
   const handleDeleteMeeting = async (meeting) => {
@@ -441,9 +548,11 @@ export default function ChatDashboard() {
           } else {
             setActiveTab(tab);
             if (tab === 'meetings') fetchMeetings();
+            if (tab === 'notifications') fetchNotifications();
           }
         }}
         unreadTotal={totalUnread}
+        unreadNotifications={unreadNotifications}
       />
 
       {/* 2. Middle Panel: Conversations List OR Contacts OR Meetings List */}
@@ -632,6 +741,17 @@ export default function ChatDashboard() {
             onJoinMeeting={handleOpenPreJoin}
             onDeleteMeeting={handleDeleteMeeting}
           />
+        ) : activeTab === 'notifications' ? (
+          <NotificationsPanel
+            notifications={notifications}
+            unreadCount={unreadNotifications}
+            onClose={() => setActiveTab('chats')}
+            onMarkRead={handleMarkNotificationRead}
+            onMarkAllRead={handleMarkAllNotificationsRead}
+            onDelete={handleDeleteNotification}
+            onClearAll={handleClearNotifications}
+            onOpenMeeting={handleOpenMeetingByCode}
+          />
         ) : null}
       </div>
 
@@ -737,10 +857,14 @@ export default function ChatDashboard() {
             </button>
             <button
               type="button"
-              onClick={() => handleOpenPreJoin(inviteToast)}
+              onClick={() =>
+                inviteToast.isNotification
+                  ? handleOpenMeetingByCode(inviteToast.code)
+                  : handleOpenPreJoin(inviteToast)
+              }
               className="flex-1 py-1.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-bold cursor-pointer"
             >
-              Join
+              {inviteToast.isNotification ? 'View / Join' : 'Join'}
             </button>
           </div>
         </div>

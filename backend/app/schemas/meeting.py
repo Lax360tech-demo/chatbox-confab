@@ -9,6 +9,7 @@ class MeetingCreateRequest(BaseModel):
     scheduled_at: Optional[str] = None
     duration_minutes: int = Field(default=30, ge=5, le=480)
     invited_user_ids: List[str] = Field(default_factory=list)
+    notify_all_members: bool = True
     allow_chat: bool = True
     allow_screen_share: bool = True
     mute_on_entry: bool = False
@@ -45,6 +46,8 @@ class MeetingResponse(BaseModel):
     duration_minutes: int = 30
     invited_user_ids: List[str] = Field(default_factory=list)
     invited_users: List[dict] = Field(default_factory=list)
+    notify_all_members: bool = True
+    notified_count: int = 0
     allow_chat: bool = True
     allow_screen_share: bool = True
     mute_on_entry: bool = False

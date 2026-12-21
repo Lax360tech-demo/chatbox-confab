@@ -12,6 +12,7 @@ import {
   MonitorUp,
   MicOff,
   ArrowRight,
+  Bell,
 } from 'lucide-react';
 import Avatar from '../common/Avatar';
 import SignatureEmoji from '../common/SignatureEmoji';
@@ -30,6 +31,7 @@ export default function ScheduleMeetingModal({ isOpen, onClose, contacts = [], o
   const [scheduledAt, setScheduledAt] = useState(getDefaultDateTimeLocal);
   const [durationMinutes, setDurationMinutes] = useState(30);
   const [invitedIds, setInvitedIds] = useState([]);
+  const [notifyAllMembers, setNotifyAllMembers] = useState(true);
   const [contactSearch, setContactSearch] = useState('');
   const [allowChat, setAllowChat] = useState(true);
   const [allowScreenShare, setAllowScreenShare] = useState(true);
@@ -59,6 +61,7 @@ export default function ScheduleMeetingModal({ isOpen, onClose, contacts = [], o
     setScheduledAt(getDefaultDateTimeLocal());
     setDurationMinutes(30);
     setInvitedIds([]);
+    setNotifyAllMembers(true);
     setContactSearch('');
     setAllowChat(true);
     setAllowScreenShare(true);
@@ -92,6 +95,7 @@ export default function ScheduleMeetingModal({ isOpen, onClose, contacts = [], o
         scheduled_at: isoDate,
         duration_minutes: Number(durationMinutes),
         invited_user_ids: invitedIds,
+        notify_all_members: notifyAllMembers,
         allow_chat: allowChat,
         allow_screen_share: allowScreenShare,
         mute_on_entry: muteOnEntry,
@@ -156,6 +160,14 @@ export default function ScheduleMeetingModal({ isOpen, onClose, contacts = [], o
                   {new Date(createdMeeting.scheduled_at).toLocaleString()} • {createdMeeting.duration_minutes} mins
                 </p>
               )}
+              <p className="inline-flex items-center space-x-1.5 mt-2 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-semibold">
+                <Bell size={12} />
+                <span>
+                  {createdMeeting.notified_count > 0
+                    ? `Notification sent to ${createdMeeting.notified_count} team member${createdMeeting.notified_count === 1 ? '' : 's'}`
+                    : 'Meeting saved — share the link to invite members'}
+                </span>
+              </p>
             </div>
 
             <div className="space-y-2">
@@ -274,13 +286,52 @@ export default function ScheduleMeetingModal({ isOpen, onClose, contacts = [], o
               />
             </div>
 
+            {/* Notify All Team Members Toggle */}
+            <label className="p-3 rounded-2xl bg-[var(--accent-light)] border border-[var(--accent)]/30 flex items-center justify-between gap-3 cursor-pointer">
+              <div className="flex items-start space-x-2.5">
+                <Bell size={16} className="text-[var(--accent)] mt-0.5 shrink-0" />
+                <div>
+                  <p className="text-xs font-bold text-[var(--text-primary)]">
+                    Notify all team members
+                  </p>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    {notifyAllMembers
+                      ? 'Every registered team member will receive an instant notification and see this meeting in their list.'
+                      : 'Only the specific contacts selected below will be notified.'}
+                  </p>
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={notifyAllMembers}
+                onChange={(e) => setNotifyAllMembers(e.target.checked)}
+                className="w-4 h-4 rounded shrink-0 accent-[var(--accent)] cursor-pointer"
+              />
+            </label>
+
             {/* Invite Contacts */}
+            {!notifyAllMembers && (
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] flex items-center space-x-1.5">
                   <Users size={13} />
                   <span>Invite Participants ({invitedIds.length})</span>
                 </label>
+                {registeredContacts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const allIds = registeredContacts.map((c) => c.registered_user_id);
+                      const allSelected = allIds.every((id) => invitedIds.includes(id));
+                      setInvitedIds(allSelected ? [] : allIds);
+                    }}
+                    className="text-[11px] font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+                  >
+                    {registeredContacts.every((c) => invitedIds.includes(c.registered_user_id))
+                      ? 'Deselect all'
+                      : 'Select all'}
+                  </button>
+                )}
               </div>
               <div className="p-2.5 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] space-y-2">
                 <div className="relative">
@@ -335,6 +386,7 @@ export default function ScheduleMeetingModal({ isOpen, onClose, contacts = [], o
                 </div>
               </div>
             </div>
+            )}
 
             {/* Teams-style Meeting Options */}
             <div className="p-3 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] space-y-2.5">

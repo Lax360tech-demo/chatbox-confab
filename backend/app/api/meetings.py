@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, status, Depends
 from app.database.mongodb import get_database
 from app.core.security import get_current_user_id
 from app.schemas.meeting import MeetingCreateRequest, MeetingUpdateRequest, MeetingMessageRequest
+from app.api.notifications import serialize_notification
 from app.sockets.socket_manager import sio, get_meeting_participant_count
 
 logger = logging.getLogger("confab.meetings")
@@ -59,6 +60,61 @@ async def _get_user_brief(db, user_id: str) -> dict:
     }
 
 
+def _format_human_time(dt_val) -> str:
+    if not dt_val:
+        return "soon"
+    if isinstance(dt_val, str):
+        try:
+            dt_val = datetime.fromisoformat(dt_val.replace("Z", "+00:00"))
+        except Exception:
+            return dt_val
+    if isinstance(dt_val, datetime):
+        return dt_val.strftime("%b %d, %I:%M %p UTC")
+    return str(dt_val)
+
+
+async def _send_meeting_notifications(
+    db,
+    recipient_ids: list,
+    meeting_formatted: dict,
+    notif_type: str,
+    title: str,
+    message: str,
+):
+    """Persist notifications in MongoDB and emit live Socket.IO alerts to every recipient."""
+    if not recipient_ids:
+        return 0
+    now = datetime.now(timezone.utc)
+    count = 0
+    for uid in recipient_ids:
+        uid_str = str(uid)
+        notif_doc = {
+            "user_id": uid_str,
+            "type": notif_type,
+            "title": title,
+            "message": message,
+            "meeting_code": meeting_formatted["code"],
+            "meeting_title": meeting_formatted["title"],
+            "scheduled_at": meeting_formatted.get("scheduled_at"),
+            "duration_minutes": meeting_formatted.get("duration_minutes"),
+            "host_id": meeting_formatted.get("host_id"),
+            "host_name": meeting_formatted.get("host_name", ""),
+            "host_avatar": meeting_formatted.get("host_avatar", ""),
+            "host_emoji": meeting_formatted.get("host_emoji", "🚀"),
+            "is_read": False,
+            "created_at": now,
+        }
+        try:
+            res = await db.notifications.insert_one(notif_doc)
+            notif_doc["_id"] = res.inserted_id
+            payload = serialize_notification(notif_doc)
+            await sio.emit("notification_new", payload, room=f"user:{uid_str}")
+            count += 1
+        except Exception as e:
+            logger.warning("Failed to send meeting notification to %s: %s", uid_str, e)
+    return count
+
+
 async def _format_meeting(db, doc: dict) -> dict:
     code = doc.get("code", "")
     invited_ids = [str(uid) for uid in doc.get("invited_user_ids", [])]
@@ -106,6 +162,8 @@ async def _format_meeting(db, doc: dict) -> dict:
         "duration_minutes": int(doc.get("duration_minutes", 30)),
         "invited_user_ids": invited_ids,
         "invited_users": invited_users,
+        "notify_all_members": bool(doc.get("notify_all_members", False)),
+        "notified_count": int(doc.get("notified_count", 0)),
         "allow_chat": bool(doc.get("allow_chat", True)),
         "allow_screen_share": bool(doc.get("allow_screen_share", True)),
         "mute_on_entry": bool(doc.get("mute_on_entry", False)),
@@ -139,6 +197,13 @@ async def create_meeting(req: MeetingCreateRequest, current_user_id: str = Depen
             scheduled_dt = req.scheduled_at
 
     invited_ids = list({str(uid) for uid in (req.invited_user_ids or []) if str(uid) != str(current_user_id)})
+    # If notify_all_members is enabled, include every registered team member (excluding host)
+    if req.notify_all_members:
+        all_users_cursor = db.users.find({}, {"_id": 1})
+        all_users = await all_users_cursor.to_list(length=500)
+        all_other_ids = {str(u["_id"]) for u in all_users if str(u["_id"]) != str(current_user_id)}
+        invited_ids = list(all_other_ids.union(invited_ids))
+
     status_val = "live" if req.is_instant else "scheduled"
 
     meeting_doc = {
@@ -154,6 +219,8 @@ async def create_meeting(req: MeetingCreateRequest, current_user_id: str = Depen
         "scheduled_at": scheduled_dt if scheduled_dt is not None else (now if req.is_instant else None),
         "duration_minutes": req.duration_minutes,
         "invited_user_ids": invited_ids,
+        "notify_all_members": bool(req.notify_all_members),
+        "notified_count": 0,
         "participants_history": [str(current_user_id)],
         "allow_chat": req.allow_chat,
         "allow_screen_share": req.allow_screen_share,
@@ -168,12 +235,29 @@ async def create_meeting(req: MeetingCreateRequest, current_user_id: str = Depen
     meeting_doc["_id"] = res.inserted_id
     formatted = await _format_meeting(db, meeting_doc)
 
-    # Real-time invite notifications to invited users
-    for uid in invited_ids:
-        try:
-            await sio.emit("meeting_invited", formatted, room=f"user:{uid}")
-        except Exception as e:
-            logger.warning("Failed to emit meeting_invited to %s: %s", uid, e)
+    # Persist notifications and emit real-time invite alerts to all target team members
+    if invited_ids:
+        if req.is_instant:
+            notif_type = "meeting_started"
+            notif_title = f"{host['full_name']} started a meeting"
+            notif_message = f"\"{formatted['title']}\" is live now (code: {code}). Join anytime."
+        else:
+            notif_type = "meeting_scheduled"
+            notif_title = f"New meeting scheduled by {host['full_name']}"
+            when_str = _format_human_time(scheduled_dt)
+            notif_message = f"\"{formatted['title']}\" • {when_str} ({req.duration_minutes} mins) • Code: {code}"
+
+        notified_count = await _send_meeting_notifications(
+            db, invited_ids, formatted, notif_type, notif_title, notif_message
+        )
+        await db.meetings.update_one({"_id": res.inserted_id}, {"$set": {"notified_count": notified_count}})
+        formatted["notified_count"] = notified_count
+
+        for uid in invited_ids:
+            try:
+                await sio.emit("meeting_invited", formatted, room=f"user:{uid}")
+            except Exception as e:
+                logger.warning("Failed to emit meeting_invited to %s: %s", uid, e)
 
     return formatted
 
@@ -250,6 +334,20 @@ async def update_meeting(code: str, req: MeetingUpdateRequest, current_user_id: 
         await sio.emit("meeting_updated", formatted, room=f"meeting:{norm}")
     except Exception:
         pass
+
+    # If schedule/title/duration changed, notify invited team members
+    if any(k in updates for k in ("title", "scheduled_at", "duration_minutes")):
+        recipient_ids = [uid for uid in formatted.get("invited_user_ids", []) if uid != str(current_user_id)]
+        if recipient_ids:
+            when_str = _format_human_time(formatted.get("scheduled_at"))
+            await _send_meeting_notifications(
+                db,
+                recipient_ids,
+                formatted,
+                "meeting_updated",
+                f"Meeting updated by {formatted['host_name']}",
+                f"\"{formatted['title']}\" • {when_str} ({formatted['duration_minutes']} mins) • Code: {norm}",
+            )
     return formatted
 
 

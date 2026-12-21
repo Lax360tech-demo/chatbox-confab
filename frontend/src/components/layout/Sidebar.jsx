@@ -3,13 +3,19 @@ import {
   MessageSquare,
   Users,
   Video,
+  Bell,
   Settings,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import Avatar from '../common/Avatar';
 import SignatureEmoji from '../common/SignatureEmoji';
 
-export default function Sidebar({ activeTab, setActiveTab, unreadTotal = 0 }) {
+export default function Sidebar({
+  activeTab,
+  setActiveTab,
+  unreadTotal = 0,
+  unreadNotifications = 0,
+}) {
   const { user, logout } = useAuth();
 
   const navItems = [
@@ -63,8 +69,26 @@ export default function Sidebar({ activeTab, setActiveTab, unreadTotal = 0 }) {
         </nav>
       </div>
 
-      {/* Bottom Profile & Settings */}
+      {/* Bottom Notifications, Profile & Settings */}
       <div className="flex flex-col items-center space-y-2">
+        {/* Notifications Bell */}
+        <button
+          onClick={() => setActiveTab('notifications')}
+          className={`relative w-12 h-12 rounded-2xl flex items-center justify-center transition-all cursor-pointer ${
+            activeTab === 'notifications'
+              ? 'bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/30'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+          }`}
+          title="Notifications"
+        >
+          <Bell size={22} />
+          {unreadNotifications > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 bg-rose-500 text-white text-[11px] font-bold rounded-full flex items-center justify-center ring-2 ring-[var(--bg-sidebar)]">
+              {unreadNotifications > 99 ? '99+' : unreadNotifications}
+            </span>
+          )}
+        </button>
+
         {/* Settings button */}
         <button
           onClick={() => setActiveTab('settings')}

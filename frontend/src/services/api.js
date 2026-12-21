@@ -43,6 +43,7 @@ api.interceptors.response.use(
           const { access_token, refresh_token: newRefresh } = res.data;
           localStorage.setItem('confab_access_token', access_token);
           if (newRefresh) localStorage.setItem('confab_refresh_token', newRefresh);
+          window.dispatchEvent(new CustomEvent('confab:token-refreshed', { detail: access_token }));
           originalRequest.headers.Authorization = `Bearer ${access_token}`;
           return api(originalRequest);
         } catch (refreshErr) {

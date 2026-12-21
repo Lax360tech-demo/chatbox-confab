@@ -7,7 +7,7 @@ from app.core.security import get_current_user_id
 from app.schemas.user import UserUpdateRequest, UserThemeRequest, UserResponse
 from app.sockets.socket_manager import sio
 from app.utils.helpers import serialize_doc
-
+ 
 router = APIRouter(prefix="/users", tags=["Users"])
 
 @router.get("/me", response_model=UserResponse)

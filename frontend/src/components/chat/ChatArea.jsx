@@ -31,7 +31,7 @@ export default function ChatArea({
   onDeleteConversation,
 }) {
   const { user } = useAuth();
-  const { socket, joinConversation, leaveConversation, emitTyping, onlineUsers } = useSocket();
+  const { socket, connected, joinConversation, leaveConversation, emitTyping, onlineUsers } = useSocket();
   const { startCall } = useCall();
 
   const [messages, setMessages] = useState([]);
@@ -47,7 +47,9 @@ export default function ChatArea({
   const [editingMessage, setEditingMessage] = useState(null);
 
   const messagesEndRef = useRef(null);
+  const activeConvIdRef = useRef(conversation?.id);
   const conversationId = conversation?.id;
+  activeConvIdRef.current = conversationId;
 
   // Extract recipient details for 1-to-1 chats
   const isGroup = conversation?.type === 'group';
@@ -74,44 +76,95 @@ export default function ChatArea({
   // Load messages
   const fetchMessages = async (search = '') => {
     if (!conversationId) return;
+    const requestedConvId = conversationId;
     try {
       const url = search
-        ? `/messages/${conversationId}?q=${encodeURIComponent(search)}`
-        : `/messages/${conversationId}`;
+        ? `/messages/${requestedConvId}?q=${encodeURIComponent(search)}`
+        : `/messages/${requestedConvId}`;
       const res = await api.get(url);
-      setMessages(res.data);
+      if (activeConvIdRef.current !== requestedConvId) return;
+      if (search) {
+        setMessages(res.data);
+      } else {
+        setMessages((prev) => {
+          const fetchedIds = new Set(res.data.map((m) => m.id));
+          const extraRealtime = prev.filter(
+            (m) => String(m.conversation_id) === String(requestedConvId) && !fetchedIds.has(m.id)
+          );
+          return [...res.data, ...extraRealtime];
+        });
+      }
     } catch (err) {
       console.error('Failed to load messages:', err);
     } finally {
-      setLoading(false);
+      if (activeConvIdRef.current === requestedConvId) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     if (!conversationId) return;
     setLoading(true);
+    setMessages([]);
+    setTypingUsers({});
     setWallpaper(conversation?.wallpaper || '');
     fetchMessages();
+  }, [conversationId]);
+
+  useEffect(() => {
+    if (!conversationId) return;
     joinConversation(conversationId);
 
     return () => {
       leaveConversation(conversationId);
     };
-  }, [conversationId]);
+  }, [conversationId, joinConversation, leaveConversation]);
+
+  // Keep messages in sync on socket reconnect, tab focus, and as a lightweight fallback if socket is disconnected
+  const prevConnectedRef = useRef(connected);
+  useEffect(() => {
+    if (!conversationId) return;
+    if (connected && !prevConnectedRef.current) {
+      fetchMessages(searchQuery);
+    }
+    prevConnectedRef.current = connected;
+  }, [connected, conversationId, searchQuery]);
+
+  useEffect(() => {
+    if (!conversationId) return;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchMessages(searchQuery);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [conversationId, searchQuery]);
+
+  useEffect(() => {
+    if (!conversationId || connected || showSearch) return;
+    const interval = setInterval(() => {
+      fetchMessages();
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [conversationId, connected, showSearch]);
 
   // Socket.IO event listeners for real-time messaging
   useEffect(() => {
     if (!socket || !conversationId) return;
 
     const handleReceiveMessage = (newMsg) => {
-      if (newMsg.conversation_id === conversationId) {
+      if (!newMsg) return;
+      console.log('[Socket] ChatArea receive_message:', newMsg.id, 'conv:', newMsg.conversation_id, 'active:', conversationId);
+      if (String(newMsg.conversation_id) === String(conversationId)) {
         setMessages((prev) => {
           if (prev.some((m) => m.id === newMsg.id)) return prev;
           return [...prev, newMsg];
         });
         scrollToBottom();
         // Immediately mark read if the chat is open and message is from another user
-        if (newMsg.sender_id !== user?.id) {
+        if (String(newMsg.sender_id) !== String(user?.id)) {
           api.post(`/messages/${newMsg.id}/read`).catch(() => {});
         }
       }
@@ -141,8 +194,8 @@ export default function ChatArea({
       );
     };
 
-    const handleMessageRead = (data) => {
-      if (data.conversation_id === conversationId) {
+    const handleMessageDelivered = (data) => {
+      if (String(data.conversation_id) === String(conversationId)) {
         setMessages((prev) =>
           prev.map((m) => {
             if (data.message_ids?.length && !data.message_ids.includes(m.id)) {
@@ -150,7 +203,26 @@ export default function ChatArea({
             }
             return {
               ...m,
+              delivered_to: [...new Set([...(m.delivered_to || []), data.delivered_to_user_id])],
+              status: m.status === 'read' ? 'read' : 'delivered',
+            };
+          })
+        );
+      }
+    };
+
+    const handleMessageRead = (data) => {
+      if (String(data.conversation_id) === String(conversationId)) {
+        setMessages((prev) =>
+          prev.map((m) => {
+            if (data.message_ids?.length && !data.message_ids.includes(m.id)) {
+              return m;
+            }
+            return {
+              ...m,
+              delivered_to: [...new Set([...(m.delivered_to || []), data.read_by_user_id])],
               read_by: [...new Set([...(m.read_by || []), data.read_by_user_id])],
+              status: 'read',
             };
           })
         );
@@ -158,7 +230,7 @@ export default function ChatArea({
     };
 
     const handleUserTyping = (data) => {
-      if (data.conversation_id === conversationId && data.user_id !== user?.id) {
+      if (String(data.conversation_id) === String(conversationId) && String(data.user_id) !== String(user?.id)) {
         setTypingUsers((prev) => ({
           ...prev,
           [data.user_id]: data.is_typing ? data.user_name : null,
@@ -171,6 +243,7 @@ export default function ChatArea({
     socket.on('message_deleted', handleMessageDeleted);
     socket.on('message_reaction', handleMessageReaction);
     socket.on('message_pinned', handleMessagePinned);
+    socket.on('message_delivered', handleMessageDelivered);
     socket.on('message_read', handleMessageRead);
     socket.on('user_typing', handleUserTyping);
 
@@ -180,6 +253,7 @@ export default function ChatArea({
       socket.off('message_deleted', handleMessageDeleted);
       socket.off('message_reaction', handleMessageReaction);
       socket.off('message_pinned', handleMessagePinned);
+      socket.off('message_delivered', handleMessageDelivered);
       socket.off('message_read', handleMessageRead);
       socket.off('user_typing', handleUserTyping);
     };
@@ -190,7 +264,9 @@ export default function ChatArea({
   }, [messages.length]);
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    requestAnimationFrame(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    });
   };
 
   const handleSendMessage = async (payload) => {

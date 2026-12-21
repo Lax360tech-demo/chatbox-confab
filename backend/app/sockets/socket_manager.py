@@ -52,8 +52,8 @@ async def connect(sid, environ, auth=None):
         return False
 
     payload = decode_token(token)
-    if not payload:
-        logger.warning("Socket connect refused: Invalid token for sid=%s", sid)
+    if not payload or payload.get("type") != "access" or not payload.get("sub"):
+        logger.warning("Socket connect refused: Invalid or non-access token for sid=%s", sid)
         return False
 
     user_id = str(payload.get("sub"))
@@ -74,6 +74,47 @@ async def connect(sid, environ, auth=None):
                 query,
                 {"$set": {"online_status": True, "last_seen": datetime.now(timezone.utc)}}
             )
+
+            # Mark any previously undelivered messages for this user as delivered and notify senders
+            convs = await db.conversations.find(
+                {"participants": user_id},
+                {"_id": 1}
+            ).to_list(length=200)
+            conv_ids = [str(c["_id"]) for c in convs]
+            if conv_ids:
+                pending_msgs = await db.messages.find(
+                    {
+                        "conversation_id": {"$in": conv_ids},
+                        "sender_id": {"$ne": user_id},
+                        "delivered_to": {"$ne": user_id},
+                        "deleted_for_everyone": {"$ne": True},
+                    },
+                    {"_id": 1, "conversation_id": 1, "sender_id": 1}
+                ).to_list(length=500)
+                if pending_msgs:
+                    pending_ids = [m["_id"] for m in pending_msgs]
+                    await db.messages.update_many(
+                        {"_id": {"$in": pending_ids}},
+                        {
+                            "$addToSet": {"delivered_to": user_id},
+                            "$set": {"status": "delivered"}
+                        }
+                    )
+                    # Group by (conversation_id, sender_id) to emit minimal events
+                    grouped = {}
+                    for m in pending_msgs:
+                        key = (str(m["conversation_id"]), str(m["sender_id"]))
+                        grouped.setdefault(key, []).append(str(m["_id"]))
+                    for (cid, sender_id), msg_ids in grouped.items():
+                        await sio.emit(
+                            "message_delivered",
+                            {
+                                "conversation_id": cid,
+                                "delivered_to_user_id": user_id,
+                                "message_ids": msg_ids,
+                            },
+                            room=f"user:{sender_id}"
+                        )
     except Exception as e:
         logger.warning("Socket user online status update warning: %s", e)
 
@@ -107,16 +148,29 @@ async def disconnect(sid):
 
 @sio.event
 async def join_conversation(sid, data):
+    user_id = sid_to_user.get(sid)
+    if not user_id or not isinstance(data, dict):
+        return
     conversation_id = data.get("conversation_id")
     if conversation_id:
-        await sio.enter_room(sid, f"conv:{conversation_id}")
-        logger.debug("SID %s joined conv:%s", sid, conversation_id)
+        room = f"conv:{str(conversation_id)}"
+        if room in sio.rooms(sid):
+            return
+        await sio.enter_room(sid, room)
+        logger.info("User %s (sid=%s) joined %s", user_id, sid, room)
 
 @sio.event
 async def leave_conversation(sid, data):
+    user_id = sid_to_user.get(sid)
+    if not user_id or not isinstance(data, dict):
+        return
     conversation_id = data.get("conversation_id")
     if conversation_id:
-        await sio.leave_room(sid, f"conv:{conversation_id}")
+        room = f"conv:{str(conversation_id)}"
+        if room not in sio.rooms(sid):
+            return
+        await sio.leave_room(sid, room)
+        logger.info("User %s (sid=%s) left %s", user_id, sid, room)
 
 @sio.event
 async def typing_start(sid, data):
@@ -142,6 +196,43 @@ async def typing_stop(sid, data):
             room=f"conv:{conversation_id}",
             skip_sid=sid
         )
+
+@sio.event
+async def mark_delivered(sid, data):
+    user_id = sid_to_user.get(sid)
+    if not user_id or not isinstance(data, dict):
+        return
+    message_id = data.get("message_id")
+    conversation_id = data.get("conversation_id")
+    if not message_id:
+        return
+    try:
+        db = get_database()
+        if db is None:
+            return
+        query = {"_id": ObjectId(message_id)} if ObjectId.is_valid(str(message_id)) else {"_id": str(message_id)}
+        msg = await db.messages.find_one(query, {"_id": 1, "sender_id": 1, "conversation_id": 1, "delivered_to": 1, "status": 1})
+        if not msg or str(msg.get("sender_id")) == user_id:
+            return
+        already_delivered = user_id in [str(u) for u in msg.get("delivered_to", [])]
+        if not already_delivered:
+            update_fields = {"$addToSet": {"delivered_to": user_id}}
+            if msg.get("status") != "read":
+                update_fields["$set"] = {"status": "delivered"}
+            await db.messages.update_one(query, update_fields)
+        sender_id = str(msg.get("sender_id"))
+        conv_id_str = str(conversation_id or msg.get("conversation_id"))
+        await sio.emit(
+            "message_delivered",
+            {
+                "conversation_id": conv_id_str,
+                "delivered_to_user_id": user_id,
+                "message_ids": [str(msg["_id"])],
+            },
+            room=f"user:{sender_id}"
+        )
+    except Exception as e:
+        logger.warning("Socket mark_delivered warning for msg=%s: %s", message_id, e)
 
 # WebRTC Call Signaling Events
 @sio.event

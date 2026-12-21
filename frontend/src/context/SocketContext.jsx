@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from './AuthContext';
 
@@ -11,9 +11,10 @@ export function SocketProvider({ children }) {
   const [onlineUsers, setOnlineUsers] = useState(new Set());
   const socketRef = useRef(null);
   const activeConversationIdRef = useRef(null);
+  const joinedConversationIdRef = useRef(null);
 
   useEffect(() => {
-    if (!token || !user) {
+    if (!token || !user?.id) {
       if (socketRef.current) {
         socketRef.current.disconnect();
         socketRef.current = null;
@@ -31,36 +32,55 @@ export function SocketProvider({ children }) {
       if (import.meta.env.VITE_API_URL) {
         return import.meta.env.VITE_API_URL.trim().replace(/\/api\/?$/, '').replace(/\/+$/, '');
       }
+      // Vercel rewrites do not support WebSocket upgrades; connect directly to the backend host
+      if (typeof window !== 'undefined' && window.location.hostname.endsWith('vercel.app')) {
+        return 'https://chatbox-confab.onrender.com';
+      }
       return window.location.origin;
     };
 
     const socketUrl = getSocketUrl();
     const s = io(socketUrl, {
-      auth: { token },
+      auth: (cb) => {
+        cb({ token: localStorage.getItem('confab_access_token') || token });
+      },
       path: '/socket.io',
-      transports: ['websocket', 'polling'],
-      reconnectionAttempts: 15,
+      transports: ['polling', 'websocket'],
+      upgrade: true,
+      reconnection: true,
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
     });
 
     s.on('connect', () => {
-      console.log('Socket.IO connected:', s.id);
+      console.log('[Socket] Connected:', s.id, 'user:', user.id);
       setConnected(true);
+      joinedConversationIdRef.current = null;
       if (activeConversationIdRef.current) {
-        s.emit('join_conversation', { conversation_id: activeConversationIdRef.current });
+        const convId = String(activeConversationIdRef.current);
+        console.log('[Socket] Joining active conversation:', convId);
+        joinedConversationIdRef.current = convId;
+        s.emit('join_conversation', { conversation_id: convId });
       }
     });
 
-    s.io.on('reconnect', () => {
-      console.log('Socket.IO reconnected:', s.id);
-      setConnected(true);
-      if (activeConversationIdRef.current) {
-        s.emit('join_conversation', { conversation_id: activeConversationIdRef.current });
-      }
+    s.on('connect_error', (err) => {
+      console.error('[Socket] Connection error:', err.message);
+      setConnected(false);
     });
 
-    s.on('disconnect', () => {
-      console.log('Socket.IO disconnected');
+    s.io.on('reconnect_attempt', (attempt) => {
+      console.log('[Socket] Reconnect attempt:', attempt);
+    });
+
+    s.io.on('reconnect_error', (err) => {
+      console.error('[Socket] Reconnect error:', err.message);
+    });
+
+    s.on('disconnect', (reason) => {
+      console.log('[Socket] Disconnected:', reason);
+      joinedConversationIdRef.current = null;
       setConnected(false);
     });
 
@@ -81,26 +101,41 @@ export function SocketProvider({ children }) {
 
     return () => {
       s.disconnect();
+      if (socketRef.current === s) {
+        socketRef.current = null;
+        setSocket(null);
+        setConnected(false);
+      }
     };
   }, [token, user?.id]);
 
-  const joinConversation = (conversationId) => {
-    activeConversationIdRef.current = conversationId;
-    if (socketRef.current) {
-      socketRef.current.emit('join_conversation', { conversation_id: conversationId });
+  const joinConversation = useCallback((conversationId) => {
+    if (!conversationId) return;
+    const convId = String(conversationId);
+    activeConversationIdRef.current = convId;
+    if (socketRef.current?.connected && joinedConversationIdRef.current !== convId) {
+      joinedConversationIdRef.current = convId;
+      console.log('[Socket] Joining conversation:', convId);
+      socketRef.current.emit('join_conversation', { conversation_id: convId });
     }
-  };
+  }, []);
 
-  const leaveConversation = (conversationId) => {
-    if (activeConversationIdRef.current === conversationId) {
+  const leaveConversation = useCallback((conversationId) => {
+    if (!conversationId) return;
+    const convId = String(conversationId);
+    if (activeConversationIdRef.current === convId) {
       activeConversationIdRef.current = null;
     }
-    if (socketRef.current) {
-      socketRef.current.emit('leave_conversation', { conversation_id: conversationId });
+    if (socketRef.current?.connected && joinedConversationIdRef.current === convId) {
+      joinedConversationIdRef.current = null;
+      console.log('[Socket] Leaving conversation:', convId);
+      socketRef.current.emit('leave_conversation', { conversation_id: convId });
+    } else if (joinedConversationIdRef.current === convId) {
+      joinedConversationIdRef.current = null;
     }
-  };
+  }, []);
 
-  const emitTyping = (conversationId, isTyping) => {
+  const emitTyping = useCallback((conversationId, isTyping) => {
     if (socketRef.current && user) {
       const eventName = isTyping ? 'typing_start' : 'typing_stop';
       socketRef.current.emit(eventName, {
@@ -108,7 +143,7 @@ export function SocketProvider({ children }) {
         user_name: user.full_name,
       });
     }
-  };
+  }, [user]);
 
   return (
     <SocketContext.Provider

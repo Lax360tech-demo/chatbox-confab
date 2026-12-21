@@ -16,9 +16,9 @@ async def create_story(req: StoryCreateRequest, current_user_id: str = Depends(g
     # Fetch user info
     user_query = {"_id": ObjectId(current_user_id)} if ObjectId.is_valid(current_user_id) else {"_id": current_user_id}
     user = await db.users.find_one(user_query)
-    user_name = user.get("full_name", "User") if user else "User"
-    user_avatar = user.get("profile_picture", "") if user else ""
-    user_emoji = user.get("signature_emoji", "🚀") if user else "🚀"
+    user_name = (user.get("full_name") if user else None) or "User"
+    user_avatar = (user.get("profile_picture") if user else None) or ""
+    user_emoji = (user.get("signature_emoji") if user else None) or "🚀"
 
     now = datetime.now(timezone.utc)
     expires_at = now + timedelta(hours=24)
@@ -32,7 +32,7 @@ async def create_story(req: StoryCreateRequest, current_user_id: str = Depends(g
         "media_type": req.media_type,
         "caption": req.caption or "",
         "background_color": req.background_color or "#1e1e2f",
-        "visibility": req.visibility,
+        "visibility": req.visibility or "contacts",
         "hidden_from": req.hidden_from or [],
         "viewers": [],
         "reactions": [],

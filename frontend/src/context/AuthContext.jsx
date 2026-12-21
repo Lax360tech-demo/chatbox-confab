@@ -35,6 +35,16 @@ export function AuthProvider({ children }) {
       setLoading(false);
     };
     fetchMe();
+
+    const handleTokenRefreshed = (event) => {
+      if (event.detail) {
+        setToken(event.detail);
+      }
+    };
+    window.addEventListener('confab:token-refreshed', handleTokenRefreshed);
+    return () => {
+      window.removeEventListener('confab:token-refreshed', handleTokenRefreshed);
+    };
   }, []);
 
   const sendOtp = async (phoneNumber) => {

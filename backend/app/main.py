@@ -33,7 +33,7 @@ async def lifespan(app: FastAPI):
     logger.info("Shutting down Confab API server...")
     await close_mongo_connection()
 
-app = FastAPI(
+fastapi_app = FastAPI(
     title=settings.PROJECT_NAME,
     description="Confab - Connect Beyond Conversations. Real-Time Messaging Platform API.",
     version="1.0.0",
@@ -56,7 +56,7 @@ for origin in settings.CORS_ORIGINS:
     if origin and origin != "*" and origin not in cors_origins:
         cors_origins.append(origin)
 
-app.add_middleware(
+fastapi_app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
     allow_origin_regex=r"^https:\/\/chatbox-confab.*\.vercel\.app$",
@@ -68,21 +68,21 @@ app.add_middleware(
 
 # Static Uploads directory
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
+fastapi_app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
 
 # Include API Routers under /api
-app.include_router(auth_router, prefix=settings.API_V1_STR)
-app.include_router(users_router, prefix=settings.API_V1_STR)
-app.include_router(contacts_router, prefix=settings.API_V1_STR)
-app.include_router(conversations_router, prefix=settings.API_V1_STR)
-app.include_router(messages_router, prefix=settings.API_V1_STR)
-app.include_router(groups_router, prefix=settings.API_V1_STR)
-app.include_router(stories_router, prefix=settings.API_V1_STR)
-app.include_router(calls_router, prefix=settings.API_V1_STR)
-app.include_router(polls_router, prefix=settings.API_V1_STR)
-app.include_router(uploads_router, prefix=settings.API_V1_STR)
+fastapi_app.include_router(auth_router, prefix=settings.API_V1_STR)
+fastapi_app.include_router(users_router, prefix=settings.API_V1_STR)
+fastapi_app.include_router(contacts_router, prefix=settings.API_V1_STR)
+fastapi_app.include_router(conversations_router, prefix=settings.API_V1_STR)
+fastapi_app.include_router(messages_router, prefix=settings.API_V1_STR)
+fastapi_app.include_router(groups_router, prefix=settings.API_V1_STR)
+fastapi_app.include_router(stories_router, prefix=settings.API_V1_STR)
+fastapi_app.include_router(calls_router, prefix=settings.API_V1_STR)
+fastapi_app.include_router(polls_router, prefix=settings.API_V1_STR)
+fastapi_app.include_router(uploads_router, prefix=settings.API_V1_STR)
 
-@app.get("/api/health")
+@fastapi_app.get("/api/health")
 async def health_check():
     db_status = "connected" if db_instance.is_connected else "disconnected"
     if db_instance.client:
@@ -101,9 +101,9 @@ async def health_check():
 # Root endpoint or static frontend dist if available
 frontend_dist = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist"))
 if os.path.exists(frontend_dist) and os.path.isdir(frontend_dist):
-    app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")
+    fastapi_app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")
 else:
-    @app.get("/")
+    @fastapi_app.get("/")
     async def root():
         return {
             "app": "CONFAB",
@@ -113,9 +113,11 @@ else:
             "docs": "/docs"
         }
 
-# Mount Socket.IO to ASGI application
+# Wrap FastAPI with Socket.IO ASGIApp so /socket.io works whether the server is
+# started with `uvicorn app.main:app` OR `uvicorn app.main:combined_asgi_app`.
 combined_asgi_app = socketio.ASGIApp(
     socketio_server=sio,
-    other_asgi_app=app,
+    other_asgi_app=fastapi_app,
     socketio_path="socket.io"
 )
+app = combined_asgi_app

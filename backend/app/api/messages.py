@@ -1,25 +1,33 @@
 import re
+import logging
 from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 from fastapi import APIRouter, HTTPException, status, Depends, Query
 from app.database.mongodb import get_database
 from app.core.security import get_current_user_id
 from app.schemas.message import MessageSendRequest, MessageEditRequest, MessageReactionRequest, MessageDeleteRequest, MessageResponse
-from app.sockets.socket_manager import sio
+from app.sockets.socket_manager import sio, get_user_sids
 from app.utils.helpers import serialize_doc
 
+logger = logging.getLogger("confab.messages")
 router = APIRouter(prefix="/messages", tags=["Messages"])
 
 async def broadcast_to_conversation_and_participants(db, conv_id: str, event: str, data: dict):
     try:
-        await sio.emit(event, data, room=f"conv:{conv_id}")
-        query = {"_id": ObjectId(conv_id)} if ObjectId.is_valid(conv_id) else {"_id": conv_id}
+        conv_id_str = str(conv_id)
+        query = {"_id": ObjectId(conv_id_str)} if ObjectId.is_valid(conv_id_str) else {"_id": conv_id_str}
         conv = await db.conversations.find_one(query)
-        if conv:
+        if conv and conv.get("participants"):
+            seen = set()
             for p in conv.get("participants", []):
-                await sio.emit(event, data, room=f"user:{p}")
-    except Exception:
-        pass
+                p_str = str(p)
+                if p_str not in seen:
+                    seen.add(p_str)
+                    await sio.emit(event, data, room=f"user:{p_str}")
+        else:
+            await sio.emit(event, data, room=f"conv:{conv_id_str}")
+    except Exception as e:
+        logger.exception("Failed to broadcast event=%s conv=%s: %s", event, conv_id, e)
 
 @router.post("", response_model=MessageResponse)
 async def send_message(req: MessageSendRequest, current_user_id: str = Depends(get_current_user_id)):
@@ -55,6 +63,14 @@ async def send_message(req: MessageSendRequest, current_user_id: str = Depends(g
             }
 
     now = datetime.now(timezone.utc)
+    participants = [str(p) for p in conv.get("participants", [])]
+    online_recipients = [
+        p_str for p_str in participants
+        if p_str != str(current_user_id) and get_user_sids(p_str)
+    ]
+    delivered_to_list = list(dict.fromkeys([str(current_user_id), *online_recipients]))
+    initial_status = "delivered" if online_recipients else "sent"
+
     msg_doc = {
         "conversation_id": req.conversation_id,
         "sender_id": current_user_id,
@@ -66,7 +82,7 @@ async def send_message(req: MessageSendRequest, current_user_id: str = Depends(g
         "attachment": req.attachment,
         "reply_to": reply_preview,
         "reactions": {},
-        "delivered_to": [current_user_id],
+        "delivered_to": delivered_to_list,
         "read_by": [current_user_id],
         "is_edited": False,
         "edited_at": None,
@@ -77,7 +93,7 @@ async def send_message(req: MessageSendRequest, current_user_id: str = Depends(g
         "disappearing_hours": 24,
         "viewed_at": None,
         "expires_at": None,
-        "status": "sent",
+        "status": initial_status,
         "created_at": now
     }
 
@@ -104,20 +120,36 @@ async def send_message(req: MessageSendRequest, current_user_id: str = Depends(g
     )
 
     serialized = serialize_doc(msg_doc)
+    if conv.get("type") == "private":
+        other_participants = [p for p in participants if p != current_user_id]
+        if other_participants:
+            serialized["receiver_id"] = other_participants[0]
 
-    # Broadcast via Socket.IO room and user rooms for instant delivery without reload
+    logger.info("Message saved: msg_id=%s conv=%s sender=%s type=%s status=%s", msg_id, req.conversation_id, current_user_id, req.message_type, initial_status)
+
+    # Broadcast to each participant's user room (all active tabs) so delivery works for both active and inactive chats without duplicates
     try:
-        await sio.emit("receive_message", serialized, room=f"conv:{req.conversation_id}")
-        for p in conv.get("participants", []):
-            await sio.emit("receive_message", serialized, room=f"user:{p}")
-            if p != current_user_id:
+        seen_participants = set()
+        for p_str in participants:
+            if p_str in seen_participants:
+                continue
+            seen_participants.add(p_str)
+            await sio.emit("receive_message", serialized, room=f"user:{p_str}")
+            logger.info("Emitted receive_message msg_id=%s to room user:%s", msg_id, p_str)
+            if p_str != current_user_id:
                 await sio.emit("conversation_update", {
                     "conversation_id": req.conversation_id,
                     "last_message": last_msg_summary,
                     "unread_increment": True
-                }, room=f"user:{p}")
+                }, room=f"user:{p_str}")
+        for recipient_id in online_recipients:
+            await sio.emit("message_delivered", {
+                "conversation_id": req.conversation_id,
+                "delivered_to_user_id": recipient_id,
+                "message_ids": [msg_id]
+            }, room=f"user:{current_user_id}")
     except Exception as e:
-        pass
+        logger.exception("Failed to emit Socket.IO message event for msg_id=%s conv=%s: %s", msg_id, req.conversation_id, e)
 
     return serialized
 
@@ -183,7 +215,7 @@ async def get_messages(
             {"_id": {"$in": unread_msg_ids}},
             {
                 "$addToSet": {"read_by": current_user_id, "delivered_to": current_user_id},
-                "$set": {"viewed_at": viewed_now, "expires_at": expires_at}
+                "$set": {"viewed_at": viewed_now, "expires_at": expires_at, "status": "read"}
             }
         )
         await broadcast_to_conversation_and_participants(db, conversation_id, "message_read", {
@@ -360,6 +392,27 @@ async def delete_message(message_id: str, req: MessageDeleteRequest, current_use
 
     return {"success": True, "message": "Message deleted"}
 
+@router.post("/{message_id}/delivered")
+async def mark_message_delivered(message_id: str, current_user_id: str = Depends(get_current_user_id)):
+    db = get_database()
+    query = {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id}
+    msg = await db.messages.find_one(query)
+    if not msg:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
+
+    if str(msg.get("sender_id")) != str(current_user_id):
+        update_doc = {"$addToSet": {"delivered_to": current_user_id}}
+        if msg.get("status") != "read":
+            update_doc["$set"] = {"status": "delivered"}
+        await db.messages.update_one(query, update_doc)
+        await broadcast_to_conversation_and_participants(db, msg["conversation_id"], "message_delivered", {
+            "conversation_id": msg["conversation_id"],
+            "delivered_to_user_id": current_user_id,
+            "message_ids": [message_id]
+        })
+
+    return {"success": True}
+
 @router.post("/{message_id}/read")
 async def mark_message_read(message_id: str, current_user_id: str = Depends(get_current_user_id)):
     db = get_database()
@@ -368,9 +421,14 @@ async def mark_message_read(message_id: str, current_user_id: str = Depends(get_
     if not msg:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
 
+    viewed_now = datetime.now(timezone.utc)
+    expires_at = viewed_now + timedelta(hours=24)
     await db.messages.update_one(
         query,
-        {"$addToSet": {"read_by": current_user_id, "delivered_to": current_user_id}}
+        {
+            "$addToSet": {"read_by": current_user_id, "delivered_to": current_user_id},
+            "$set": {"status": "read", "viewed_at": msg.get("viewed_at") or viewed_now, "expires_at": msg.get("expires_at") or expires_at}
+        }
     )
 
     await broadcast_to_conversation_and_participants(db, msg["conversation_id"], "message_read", {

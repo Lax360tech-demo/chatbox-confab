@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   MessageSquare,
   Users,
@@ -42,7 +42,11 @@ export default function ChatDashboard() {
   // Navigation state
   const [activeTab, setActiveTab] = useState('chats'); // 'chats', 'contacts', 'calls', 'archived', 'starred', 'settings', 'profile'
   const [conversations, setConversations] = useState([]);
+  const conversationsRef = useRef([]);
+  conversationsRef.current = conversations;
   const [selectedConversation, setSelectedConversation] = useState(null);
+  const selectedConversationRef = useRef(null);
+  selectedConversationRef.current = selectedConversation;
   const [contacts, setContacts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [showRightPanel, setShowRightPanel] = useState(false);
@@ -61,14 +65,14 @@ export default function ChatDashboard() {
   const [showSettings, setShowSettings] = useState(false);
 
   // Fetch conversations
-  const fetchConversations = async () => {
+  const fetchConversations = useCallback(async () => {
     try {
       const res = await api.get('/conversations');
       setConversations(res.data);
     } catch (err) {
       console.error('Failed to load conversations:', err);
     }
-  };
+  }, []);
 
   // Fetch contacts
   const fetchContacts = async () => {
@@ -102,6 +106,80 @@ export default function ChatDashboard() {
 
     const handleUpdate = () => {
       fetchConversations();
+    };
+
+    const handleReceiveMessage = (newMsg) => {
+      if (!newMsg?.conversation_id) return;
+      console.log('[Socket] Dashboard receive_message:', newMsg.id, 'conv:', newMsg.conversation_id);
+      const convId = String(newMsg.conversation_id);
+      const isActive = String(selectedConversationRef.current?.id) === convId;
+
+      // Immediately acknowledge delivery to the backend so the sender gets a double tick
+      if (String(newMsg.sender_id) !== String(user?.id) && newMsg.id) {
+        socket.emit('mark_delivered', {
+          message_id: newMsg.id,
+          conversation_id: convId,
+        });
+      }
+
+      const summary = {
+        id: newMsg.id,
+        sender_id: newMsg.sender_id,
+        sender_name: newMsg.sender_name,
+        content: newMsg.message_type === 'text'
+          ? newMsg.content
+          : `[${(newMsg.message_type || 'media').charAt(0).toUpperCase() + (newMsg.message_type || 'media').slice(1)}] ${newMsg.content || ''}`.trim(),
+        message_type: newMsg.message_type,
+        created_at: newMsg.created_at,
+      };
+
+      const exists = conversationsRef.current.some((c) => String(c.id) === convId);
+      if (!exists) {
+        fetchConversations();
+        return;
+      }
+
+      setConversations((prev) => {
+        const updated = prev.map((c) => {
+          if (String(c.id) !== convId) return c;
+          const alreadyApplied = c.last_message?.id === newMsg.id;
+          const shouldIncrement = !isActive && newMsg.sender_id !== user?.id && !alreadyApplied;
+          return {
+            ...c,
+            last_message: summary,
+            updated_at: newMsg.created_at || c.updated_at,
+            unread_count: isActive ? 0 : (c.unread_count || 0) + (shouldIncrement ? 1 : 0),
+          };
+        });
+        return [...updated].sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
+      });
+    };
+
+    const handleConversationUpdate = (data) => {
+      if (!data?.conversation_id) return;
+      const convId = String(data.conversation_id);
+      const isActive = String(selectedConversationRef.current?.id) === convId;
+      const exists = conversationsRef.current.some((c) => String(c.id) === convId);
+      if (!exists) {
+        fetchConversations();
+        return;
+      }
+
+      setConversations((prev) => {
+        const updated = prev.map((c) => {
+          if (String(c.id) !== convId) return c;
+          const incomingId = data.last_message?.id;
+          const alreadyApplied = incomingId && c.last_message?.id === incomingId;
+          const shouldIncrement = Boolean(data.unread_increment) && !isActive && !alreadyApplied;
+          return {
+            ...c,
+            last_message: data.last_message || c.last_message,
+            updated_at: data.last_message?.created_at || c.updated_at,
+            unread_count: isActive ? 0 : (c.unread_count || 0) + (shouldIncrement ? 1 : 0),
+          };
+        });
+        return [...updated].sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
+      });
     };
 
     const handleContactUpdated = (updatedContact) => {
@@ -168,8 +246,8 @@ export default function ChatDashboard() {
       }
     };
 
-    socket.on('conversation_update', handleUpdate);
-    socket.on('receive_message', handleUpdate);
+    socket.on('conversation_update', handleConversationUpdate);
+    socket.on('receive_message', handleReceiveMessage);
     socket.on('group_created', handleUpdate);
     socket.on('group_updated', handleUpdate);
     socket.on('contact_updated', handleContactUpdated);
@@ -179,8 +257,8 @@ export default function ChatDashboard() {
     socket.on('message_read', handleMessageRead);
 
     return () => {
-      socket.off('conversation_update', handleUpdate);
-      socket.off('receive_message', handleUpdate);
+      socket.off('conversation_update', handleConversationUpdate);
+      socket.off('receive_message', handleReceiveMessage);
       socket.off('group_created', handleUpdate);
       socket.off('group_updated', handleUpdate);
       socket.off('contact_updated', handleContactUpdated);
@@ -189,7 +267,7 @@ export default function ChatDashboard() {
       socket.off('user_profile_updated', handleUserProfileUpdated);
       socket.off('message_read', handleMessageRead);
     };
-  }, [socket, user?.id]);
+  }, [socket, user?.id, fetchConversations]);
 
   // Delete recent conversation
   const handleDeleteConversation = async (conversationId, title) => {

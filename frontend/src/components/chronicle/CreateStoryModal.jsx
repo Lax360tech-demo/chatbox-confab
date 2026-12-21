@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Image, Video, Type, Upload, Sparkles, Smile } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { X, Image, Video, Type, Upload, Sparkles, Smile, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 import api from '../../services/api';
 import EmojiPickerModal from '../common/EmojiPickerModal';
 
@@ -24,31 +24,68 @@ export default function CreateStoryModal({ isOpen, onClose, onStoryCreated }) {
   const [mediaType, setMediaType] = useState('image');
   const [caption, setCaption] = useState('');
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const fileInputRef = useRef(null);
 
   if (!isOpen) return null;
+
+  const handleClose = () => {
+    setTextContent('');
+    setMediaUrl('');
+    setMediaType('image');
+    setCaption('');
+    setError('');
+    setLoading(false);
+    setUploading(false);
+    setMode('text');
+    onClose();
+  };
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const isVid = file.type.startsWith('video/');
+
+    setError('');
+    setUploading(true);
+
+    const isVid = file.type.startsWith('video/') || /\.(mp4|webm|mov|mkv)$/i.test(file.name);
     const formData = new FormData();
     formData.append('file', file);
+
     try {
+      // Do not hardcode Content-Type so Axios/browser attaches the multipart boundary automatically
       const res = await api.post('/uploads/media', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        headers: { 'Content-Type': undefined },
       });
       setMediaUrl(res.data.url);
-      setMediaType(isVid ? 'video' : 'image');
+      setMediaType(res.data.media_type || (isVid ? 'video' : 'image'));
       setMode('media');
-    } catch {
-      alert('Failed to upload media');
+    } catch (err) {
+      console.error('Failed to upload media:', err);
+      const msg =
+        err.response?.data?.detail ||
+        (err.code === 'ERR_NETWORK'
+          ? 'Network error: Server is unreachable. Please verify backend status.'
+          : err.message || 'Failed to upload media');
+      setError(msg);
+    } finally {
+      setUploading(false);
+      // Reset input value so re-selecting the same file fires onChange
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (uploading || loading) return;
+
+    setError('');
     setLoading(true);
+
     try {
       const payload = {
         media_url: mode === 'text' ? 'text_mode' : mediaUrl,
@@ -60,9 +97,15 @@ export default function CreateStoryModal({ isOpen, onClose, onStoryCreated }) {
 
       const res = await api.post('/stories', payload);
       if (onStoryCreated) onStoryCreated(res.data);
-      onClose();
+      handleClose();
     } catch (err) {
-      alert('Failed to publish chronicle');
+      console.error('Failed to publish chronicle:', err);
+      const msg =
+        err.response?.data?.detail ||
+        (err.code === 'ERR_NETWORK'
+          ? 'Unable to reach Confab server. Please check your connection or server status.'
+          : err.message || 'Failed to publish chronicle');
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -77,7 +120,10 @@ export default function CreateStoryModal({ isOpen, onClose, onStoryCreated }) {
             <Sparkles size={20} className="text-[var(--accent)]" />
             <h3 className="text-lg font-bold text-[var(--text-primary)]">Add to Chronicle</h3>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-xl text-[var(--text-muted)] hover:bg-[var(--bg-hover)] cursor-pointer">
+          <button
+            onClick={handleClose}
+            className="p-1.5 rounded-xl text-[var(--text-muted)] hover:bg-[var(--bg-hover)] cursor-pointer"
+          >
             <X size={20} />
           </button>
         </div>
@@ -86,7 +132,10 @@ export default function CreateStoryModal({ isOpen, onClose, onStoryCreated }) {
         <div className="flex border-b border-[var(--border-subtle)] bg-[var(--bg-card)]">
           <button
             type="button"
-            onClick={() => setMode('text')}
+            onClick={() => {
+              setMode('text');
+              setError('');
+            }}
             className={`flex-1 py-3 text-xs font-semibold flex items-center justify-center space-x-2 border-b-2 transition-colors cursor-pointer ${
               mode === 'text'
                 ? 'border-[var(--accent)] text-[var(--accent)]'
@@ -96,7 +145,12 @@ export default function CreateStoryModal({ isOpen, onClose, onStoryCreated }) {
             <Type size={16} />
             <span>Text Chronicle</span>
           </button>
-          <label
+          <button
+            type="button"
+            onClick={() => {
+              setMode('media');
+              setError('');
+            }}
             className={`flex-1 py-3 text-xs font-semibold flex items-center justify-center space-x-2 border-b-2 transition-colors cursor-pointer ${
               mode === 'media'
                 ? 'border-[var(--accent)] text-[var(--accent)]'
@@ -104,10 +158,32 @@ export default function CreateStoryModal({ isOpen, onClose, onStoryCreated }) {
             }`}
           >
             <Image size={16} />
-            <span>Upload Photo/Video</span>
-            <input type="file" accept="image/*,video/*" onChange={handleFileUpload} className="hidden" />
-          </label>
+            <span>Photo / Video</span>
+          </button>
         </div>
+
+        {/* Error notification banner */}
+        {error && (
+          <div className="mx-6 mt-4 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-start space-x-2 animate-in fade-in">
+            <AlertCircle size={16} className="shrink-0 mt-0.5" />
+            <span className="flex-1 leading-relaxed">{error}</span>
+            <button
+              onClick={() => setError('')}
+              className="text-rose-400 hover:text-white cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
+        {/* Hidden file input */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*,video/*"
+          onChange={handleFileUpload}
+          className="hidden"
+        />
 
         {/* Content Preview */}
         <div className="p-6 space-y-4">
@@ -130,18 +206,42 @@ export default function CreateStoryModal({ isOpen, onClose, onStoryCreated }) {
             </div>
           ) : (
             <div className="w-full h-64 rounded-2xl bg-black overflow-hidden relative flex items-center justify-center">
-              {mediaUrl ? (
-                mediaType === 'video' ? (
-                  <video src={mediaUrl} controls className="w-full h-full object-contain" />
-                ) : (
-                  <img src={mediaUrl} alt="Preview" className="w-full h-full object-contain" />
-                )
+              {uploading ? (
+                <div className="flex flex-col items-center justify-center text-white space-y-2">
+                  <Loader2 size={32} className="animate-spin text-[var(--accent)]" />
+                  <span className="text-xs font-medium">Uploading media...</span>
+                </div>
+              ) : mediaUrl ? (
+                <div className="relative w-full h-full group flex items-center justify-center">
+                  {mediaType === 'video' ? (
+                    <video src={mediaUrl} controls className="w-full h-full object-contain" />
+                  ) : (
+                    <img src={mediaUrl} alt="Preview" className="w-full h-full object-contain" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="absolute top-3 right-3 p-2 rounded-xl bg-black/60 hover:bg-black/80 text-white text-xs flex items-center space-x-1 cursor-pointer transition-all shadow-md backdrop-blur-sm"
+                    title="Change media"
+                  >
+                    <RefreshCw size={14} />
+                    <span>Change</span>
+                  </button>
+                </div>
               ) : (
-                <label className="flex flex-col items-center justify-center text-[var(--text-muted)] hover:text-white cursor-pointer">
-                  <Upload size={32} className="mb-2" />
-                  <span className="text-xs">Click to select photo or video</span>
-                  <input type="file" accept="image/*,video/*" onChange={handleFileUpload} className="hidden" />
-                </label>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full h-full flex flex-col items-center justify-center text-[var(--text-muted)] hover:text-white hover:bg-white/5 cursor-pointer transition-all"
+                >
+                  <Upload size={36} className="mb-2 text-[var(--accent)]" />
+                  <span className="text-xs font-semibold text-[var(--text-primary)]">
+                    Click to select photo or video
+                  </span>
+                  <span className="text-[11px] text-[var(--text-muted)] mt-1">
+                    JPG, PNG, GIF, MP4, WebM (up to 50MB)
+                  </span>
+                </button>
               )}
             </div>
           )}
@@ -227,7 +327,7 @@ export default function CreateStoryModal({ isOpen, onClose, onStoryCreated }) {
             <div className="flex space-x-2">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 className="px-4 py-2 rounded-xl text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
               >
                 Cancel
@@ -235,10 +335,27 @@ export default function CreateStoryModal({ isOpen, onClose, onStoryCreated }) {
               <button
                 type="button"
                 onClick={handleSubmit}
-                disabled={loading || (mode === 'text' && !textContent.trim()) || (mode === 'media' && !mediaUrl)}
-                className="px-5 py-2 rounded-xl text-sm font-semibold bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-md disabled:opacity-50 cursor-pointer"
+                disabled={
+                  loading ||
+                  uploading ||
+                  (mode === 'text' && !textContent.trim()) ||
+                  (mode === 'media' && !mediaUrl)
+                }
+                className="px-5 py-2 rounded-xl text-sm font-semibold bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-md disabled:opacity-50 cursor-pointer flex items-center space-x-2"
               >
-                {loading ? 'Sharing...' : 'Share Chronicle'}
+                {loading ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" />
+                    <span>Publishing...</span>
+                  </>
+                ) : uploading ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" />
+                    <span>Uploading...</span>
+                  </>
+                ) : (
+                  <span>Share Chronicle</span>
+                )}
               </button>
             </div>
           </div>

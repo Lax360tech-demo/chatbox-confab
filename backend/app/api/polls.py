@@ -81,8 +81,17 @@ async def create_poll(req: PollCreateRequest, current_user_id: str = Depends(get
 
     # Broadcast message and poll update via Socket.IO
     msg_doc["id"] = msg_id
+    serialized_msg = serialize_doc(msg_doc)
     try:
-        await sio.emit("receive_message", serialize_doc(msg_doc), room=f"conv:{req.conversation_id}")
+        for p in conv.get("participants", []):
+            p_str = str(p)
+            await sio.emit("receive_message", serialized_msg, room=f"user:{p_str}")
+            if p_str != current_user_id:
+                await sio.emit("conversation_update", {
+                    "conversation_id": req.conversation_id,
+                    "last_message": last_summary,
+                    "unread_increment": True
+                }, room=f"user:{p_str}")
         await sio.emit("poll_updated", formatted, room=f"conv:{req.conversation_id}")
     except Exception:
         pass

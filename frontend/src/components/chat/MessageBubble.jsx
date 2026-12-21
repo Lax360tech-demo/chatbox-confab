@@ -15,6 +15,7 @@ import {
   Play,
   Pause,
   User,
+  Smile,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import SignatureEmoji from '../common/SignatureEmoji';
@@ -38,6 +39,7 @@ export default function MessageBubble({
   const { user } = useAuth();
   const isMe = message.sender_id === user?.id;
   const [showMenu, setShowMenu] = useState(false);
+  const [showReactions, setShowReactions] = useState(false);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [audioPlayer, setAudioPlayer] = useState(null);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
@@ -89,7 +91,10 @@ export default function MessageBubble({
       className={`relative group flex flex-col mb-2.5 px-4 ${
         isMe ? 'items-end' : 'items-start'
       }`}
-      onMouseLeave={() => setShowMenu(false)}
+      onMouseLeave={() => {
+        setShowMenu(false);
+        setShowReactions(false);
+      }}
     >
       {/* Sender name for group chats if other person */}
       {!isMe && isGroup && (
@@ -100,14 +105,20 @@ export default function MessageBubble({
         </div>
       )}
 
-      {/* Bubble Container */}
+      {/* Bubble + Side Hover Controls (WhatsApp-style) */}
       <div
-        className={`relative max-w-[85%] sm:max-w-[70%] rounded-2xl p-3.5 shadow-sm transition-all ${
-          isMe
-            ? 'bg-[var(--bubble-me)] text-[var(--bubble-me-text)] rounded-tr-sm'
-            : 'bg-[var(--bubble-other)] text-[var(--bubble-other-text)] rounded-tl-sm border border-[var(--border-subtle)]'
+        className={`relative flex items-center gap-1.5 max-w-[92%] sm:max-w-[78%] ${
+          isMe ? 'flex-row-reverse' : 'flex-row'
         }`}
       >
+        {/* Bubble Container */}
+        <div
+          className={`relative rounded-2xl p-3.5 shadow-sm transition-all min-w-0 ${
+            isMe
+              ? 'bg-[var(--bubble-me)] text-[var(--bubble-me-text)] rounded-tr-sm'
+              : 'bg-[var(--bubble-other)] text-[var(--bubble-other-text)] rounded-tl-sm border border-[var(--border-subtle)]'
+          }`}
+        >
         {/* Pinned & Starred Badges */}
         <div className="flex items-center space-x-1.5 mb-1">
           {message.is_pinned && (
@@ -243,79 +254,148 @@ export default function MessageBubble({
         )}
       </div>
 
-      {/* Floating Hover Actions Bar */}
-      <div
-        className={`absolute top-0 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity flex items-center space-x-1 bg-[var(--bg-secondary)] border border-[var(--border-color)] p-1 rounded-2xl shadow-lg z-10 ${
-          isMe ? 'right-6' : 'left-6'
-        }`}
-      >
-        {/* Quick Reactions */}
-        <div className="flex items-center space-x-0.5 border-r border-[var(--border-subtle)] pr-1 mr-1">
-          {QUICK_REACTIONS.map((emoji) => (
-            <button
-              key={emoji}
-              onClick={() => onReact(message.id, emoji)}
-              className="hover:scale-125 transition-transform text-sm p-1 cursor-pointer"
-            >
-              {emoji}
-            </button>
-          ))}
-        </div>
-
-        {/* Action icons */}
-        <button
-          onClick={() => onReply(message)}
-          className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-          title="Reply"
-        >
-          <Reply size={14} />
-        </button>
-
-        <button
-          onClick={handleCopy}
-          className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-          title="Copy"
-        >
-          <Copy size={14} />
-        </button>
-
-        <button
-          onClick={() => onStar(message.id)}
-          className={`p-1.5 rounded-lg cursor-pointer ${
-            message.is_starred ? 'text-amber-400' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+        {/* Side Hover Controls beside the message bubble (WhatsApp-style) */}
+        <div
+          className={`relative flex items-center gap-1 shrink-0 transition-opacity duration-150 ${
+            showReactions || showMenu ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
           }`}
-          title={message.is_starred ? 'Unstar' : 'Star'}
         >
-          <Star size={14} />
-        </button>
-
-        <button
-          onClick={() => onPin(message.id)}
-          className={`p-1.5 rounded-lg cursor-pointer ${
-            message.is_pinned ? 'text-amber-300' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-          }`}
-          title={message.is_pinned ? 'Unpin' : 'Pin'}
-        >
-          <Pin size={14} />
-        </button>
-
-        {isMe && (
+          {/* Quick Reaction Button */}
           <button
-            onClick={() => onEdit(message)}
-            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-            title="Edit"
+            type="button"
+            onClick={() => {
+              setShowReactions((prev) => !prev);
+              setShowMenu(false);
+            }}
+            className="w-7 h-7 rounded-full flex items-center justify-center bg-[var(--bg-secondary)]/90 border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] shadow-sm cursor-pointer transition-colors"
+            title="React"
           >
-            <Edit2 size={14} />
+            <Smile size={15} />
           </button>
-        )}
 
-        <button
-          onClick={() => onDelete(message.id, isMe)}
-          className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/10 cursor-pointer"
-          title="Delete"
-        >
-          <Trash2 size={14} />
-        </button>
+          {/* Actions Menu Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setShowMenu((prev) => !prev);
+              setShowReactions(false);
+            }}
+            className="w-7 h-7 rounded-full flex items-center justify-center bg-[var(--bg-secondary)]/90 border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] shadow-sm cursor-pointer transition-colors"
+            title="More options"
+          >
+            <MoreVertical size={14} />
+          </button>
+
+          {/* Quick Reactions Popover */}
+          {showReactions && (
+            <div
+              className={`absolute bottom-full mb-1.5 flex items-center space-x-0.5 bg-[var(--bg-secondary)] border border-[var(--border-color)] px-1.5 py-1 rounded-full shadow-lg z-20 ${
+                isMe ? 'right-0' : 'left-0'
+              }`}
+            >
+              {QUICK_REACTIONS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => {
+                    onReact(message.id, emoji);
+                    setShowReactions(false);
+                  }}
+                  className="hover:scale-125 transition-transform text-base p-1 cursor-pointer leading-none"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Actions Dropdown Menu */}
+          {showMenu && (
+            <div
+              className={`absolute bottom-full mb-1.5 flex flex-col min-w-[130px] bg-[var(--bg-secondary)] border border-[var(--border-color)] py-1 rounded-2xl shadow-lg z-20 ${
+                isMe ? 'right-0' : 'left-0'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  onReply(message);
+                  setShowMenu(false);
+                }}
+                className="flex items-center space-x-2 px-3 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                <Reply size={14} />
+                <span>Reply</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  handleCopy();
+                  setShowMenu(false);
+                }}
+                className="flex items-center space-x-2 px-3 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                <Copy size={14} />
+                <span>Copy</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onStar(message.id);
+                  setShowMenu(false);
+                }}
+                className={`flex items-center space-x-2 px-3 py-1.5 text-xs hover:bg-[var(--bg-hover)] cursor-pointer ${
+                  message.is_starred ? 'text-amber-400' : 'text-[var(--text-primary)]'
+                }`}
+              >
+                <Star size={14} />
+                <span>{message.is_starred ? 'Unstar' : 'Star'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onPin(message.id);
+                  setShowMenu(false);
+                }}
+                className={`flex items-center space-x-2 px-3 py-1.5 text-xs hover:bg-[var(--bg-hover)] cursor-pointer ${
+                  message.is_pinned ? 'text-amber-300' : 'text-[var(--text-primary)]'
+                }`}
+              >
+                <Pin size={14} />
+                <span>{message.is_pinned ? 'Unpin' : 'Pin'}</span>
+              </button>
+
+              {isMe && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onEdit(message);
+                    setShowMenu(false);
+                  }}
+                  className="flex items-center space-x-2 px-3 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  <Edit2 size={14} />
+                  <span>Edit</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  onDelete(message.id, isMe);
+                  setShowMenu(false);
+                }}
+                className="flex items-center space-x-2 px-3 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+              >
+                <Trash2 size={14} />
+                <span>Delete</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

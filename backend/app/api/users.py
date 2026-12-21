@@ -6,7 +6,7 @@ from app.database.mongodb import get_database
 from app.core.security import get_current_user_id
 from app.schemas.user import UserUpdateRequest, UserThemeRequest, UserResponse
 from app.sockets.socket_manager import sio
-from app.utils.helpers import serialize_doc
+from app.utils.helpers import serialize_doc, to_utc_iso
  
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -105,7 +105,7 @@ async def search_users(q: str = Query(..., min_length=1), current_user_id: str =
             "about": u.get("about") if privacy.get("about") != "nobody" else "",
             "signature_emoji": u.get("signature_emoji", "🚀"),
             "online_status": u.get("online_status", False) if privacy.get("online_status") == "everyone" else False,
-            "last_seen": u.get("last_seen").isoformat() if u.get("last_seen") and privacy.get("last_seen") == "everyone" else None,
+            "last_seen": to_utc_iso(u.get("last_seen")) if u.get("last_seen") and privacy.get("last_seen") == "everyone" else None,
             "is_registered": True
         })
     return results
@@ -127,6 +127,6 @@ async def get_user_by_id(user_id: str, current_user_id: str = Depends(get_curren
         "about": u.get("about") if privacy.get("about") != "nobody" else "",
         "signature_emoji": u.get("signature_emoji", "🚀"),
         "online_status": u.get("online_status", False) if privacy.get("online_status") == "everyone" else False,
-        "last_seen": u.get("last_seen").isoformat() if u.get("last_seen") and privacy.get("last_seen") == "everyone" else None,
+        "last_seen": to_utc_iso(u.get("last_seen")) if u.get("last_seen") and privacy.get("last_seen") == "everyone" else None,
         "is_registered": True
     }

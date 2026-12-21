@@ -205,36 +205,51 @@ export default function ChatDashboard() {
     };
 
     const handleUserProfileUpdated = (updatedUser) => {
+      if (!updatedUser?.id) return;
+      const updatedId = String(updatedUser.id);
+      const mergeParticipant = (p) =>
+        String(p.id) === updatedId
+          ? {
+              ...p,
+              full_name: updatedUser.full_name ?? p.full_name,
+              display_name: p.contact_name || updatedUser.full_name || p.display_name,
+              profile_picture: updatedUser.profile_picture ?? p.profile_picture,
+              username: updatedUser.username ?? p.username,
+              about: updatedUser.about ?? p.about,
+              signature_emoji: p.contact_emoji || updatedUser.signature_emoji || p.signature_emoji,
+              display_emoji: p.contact_emoji || updatedUser.signature_emoji || p.display_emoji,
+            }
+          : p;
+
       setContacts((prev) =>
         prev.map((c) =>
-          c.registered_user_id === updatedUser.id
+          String(c.registered_user_id) === updatedId
             ? {
                 ...c,
-                profile_picture: updatedUser.profile_picture,
-                username: updatedUser.username,
-                about: updatedUser.about,
-                signature_emoji: updatedUser.signature_emoji,
+                full_name: updatedUser.full_name ?? c.full_name,
+                profile_picture: updatedUser.profile_picture ?? c.profile_picture,
+                username: updatedUser.username ?? c.username,
+                about: updatedUser.about ?? c.about,
+                signature_emoji: updatedUser.signature_emoji ?? c.signature_emoji,
               }
             : c
         )
       );
       setConversations((prev) =>
-        prev.map((conv) => {
-          const parts = conv.participant_details?.map((p) =>
-            p.id === updatedUser.id
-              ? {
-                  ...p,
-                  full_name: updatedUser.full_name,
-                  display_name: p.contact_name || updatedUser.full_name,
-                  profile_picture: updatedUser.profile_picture,
-                  username: updatedUser.username,
-                  signature_emoji: p.contact_emoji || updatedUser.signature_emoji,
-                }
-              : p
-          );
-          return { ...conv, participant_details: parts };
-        })
+        prev.map((conv) => ({
+          ...conv,
+          participant_details: conv.participant_details?.map(mergeParticipant),
+        }))
       );
+      setSelectedConversation((prev) => {
+        if (!prev?.participant_details?.some((p) => String(p.id) === updatedId)) {
+          return prev;
+        }
+        return {
+          ...prev,
+          participant_details: prev.participant_details.map(mergeParticipant),
+        };
+      });
     };
 
     const handleMessageRead = ({ conversation_id, read_by_user_id }) => {

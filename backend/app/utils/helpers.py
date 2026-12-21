@@ -52,7 +52,9 @@ def serialize_doc(doc: dict) -> dict:
         elif isinstance(v, ObjectId):
             res[k] = str(v)
         elif isinstance(v, datetime):
-            res[k] = v.isoformat()
+            if v.tzinfo is None:
+                v = v.replace(tzinfo=timezone.utc)
+            res[k] = v.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         elif isinstance(v, list):
             res[k] = [serialize_doc(item) if isinstance(item, dict) else (str(item) if isinstance(item, ObjectId) else item) for item in v]
         elif isinstance(v, dict):
@@ -62,4 +64,13 @@ def serialize_doc(doc: dict) -> dict:
     return res
 
 def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+def to_utc_iso(dt) -> str:
+    if not dt:
+        return None
+    if isinstance(dt, datetime):
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return str(dt)

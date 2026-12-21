@@ -1,12 +1,26 @@
+export function parseServerDate(isoString) {
+  if (!isoString) return null;
+  if (isoString instanceof Date) return isoString;
+  const raw = String(isoString).trim();
+  if (!raw) return null;
+  // Treat ISO timestamps without timezone offset (e.g. naive UTC from MongoDB) as UTC
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  const normalized = !hasTz && /^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}/.test(raw)
+    ? `${raw.replace(' ', 'T')}Z`
+    : raw;
+  const date = new Date(normalized);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 export function formatTime(isoString) {
-  if (!isoString) return '';
-  const date = new Date(isoString);
+  const date = parseServerDate(isoString);
+  if (!date) return '';
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 export function formatDate(isoString) {
-  if (!isoString) return '';
-  const date = new Date(isoString);
+  const date = parseServerDate(isoString);
+  if (!date) return '';
   const today = new Date();
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);

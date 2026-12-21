@@ -10,7 +10,6 @@ import {
   User,
   LogOut,
   Moon,
-  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import Avatar from '../common/Avatar';
@@ -37,7 +36,7 @@ export default function Sidebar({ activeTab, setActiveTab, unreadTotal = 0 }) {
           className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[var(--accent)] to-purple-500 flex items-center justify-center text-white shadow-lg transition-transform hover:scale-105 cursor-pointer relative group"
           title="Confab - Connect Beyond Conversations"
         >
-          <Sparkles size={24} className="group-hover:rotate-12 transition-transform" />
+          <MessageSquare size={24} className="group-hover:scale-105 transition-transform" />
           <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-emerald-400 rounded-full border-2 border-[var(--bg-sidebar)]" />
         </button>
 

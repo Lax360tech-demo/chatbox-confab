@@ -8,8 +8,10 @@ import {
   HelpCircle,
   LogOut,
   Upload,
-  Sparkles,
+  Settings,
+  MessageSquare,
   Check,
+  CheckCircle2,
   Save,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -94,7 +96,7 @@ export default function SettingsModal({ isOpen, onClose }) {
         <div className="w-full sm:w-56 bg-[var(--bg-card)] border-b sm:border-b-0 sm:border-r border-[var(--border-subtle)] p-4 flex flex-col justify-between shrink-0">
           <div>
             <div className="flex items-center space-x-2 mb-6">
-              <Sparkles size={20} className="text-[var(--accent)]" />
+              <Settings size={20} className="text-[var(--accent)]" />
               <h3 className="font-bold text-[var(--text-primary)]">Settings</h3>
             </div>
 
@@ -264,7 +266,7 @@ export default function SettingsModal({ isOpen, onClose }) {
 
                 {saveSuccess && (
                   <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs rounded-xl flex items-center space-x-2">
-                    <Sparkles size={16} className="shrink-0" />
+                    <CheckCircle2 size={16} className="shrink-0" />
                     <span>Profile and status updated successfully!</span>
                   </div>
                 )}
@@ -414,7 +416,7 @@ export default function SettingsModal({ isOpen, onClose }) {
             {activeSection === 'help' && (
               <div className="text-center py-6 space-y-3">
                 <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-[var(--accent)] to-purple-500 text-white flex items-center justify-center mx-auto shadow-lg">
-                  <Sparkles size={32} />
+                  <MessageSquare size={32} />
                 </div>
                 <h4 className="text-lg font-bold text-[var(--text-primary)]">CONFAB</h4>
                 <p className="text-xs text-[var(--accent)] font-semibold">Connect Beyond Conversations.</p>

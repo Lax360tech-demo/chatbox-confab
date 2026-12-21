@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { X, Image, Video, Type, Upload, Sparkles, Smile, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
+import { X, Image, Video, Type, Upload, Plus, Smile, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 import api from '../../services/api';
 import EmojiPickerModal from '../common/EmojiPickerModal';
 
@@ -117,7 +117,7 @@ export default function CreateStoryModal({ isOpen, onClose, onStoryCreated }) {
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center space-x-2">
-            <Sparkles size={20} className="text-[var(--accent)]" />
+            <Plus size={20} className="text-[var(--accent)]" />
             <h3 className="text-lg font-bold text-[var(--text-primary)]">Add to Chronicle</h3>
           </div>
           <button

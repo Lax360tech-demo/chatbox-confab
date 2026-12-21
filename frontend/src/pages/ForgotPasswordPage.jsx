@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Sparkles, Phone, Lock, ArrowRight, AlertCircle, Check } from 'lucide-react';
+import { MessageSquare, Phone, Lock, ArrowRight, AlertCircle, Check } from 'lucide-react';
 import api from '../services/api';
 
 export default function ForgotPasswordPage() {
@@ -52,7 +52,7 @@ export default function ForgotPasswordPage() {
       <div className="w-full max-w-md bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-3xl shadow-2xl p-6 sm:p-8">
         <div className="flex flex-col items-center text-center mb-6">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[var(--accent)] to-teal-400 text-white flex items-center justify-center shadow-lg shadow-[var(--accent)]/20 mb-3">
-            <Sparkles size={24} />
+            <MessageSquare size={24} />
           </div>
           <h2 className="text-2xl font-bold text-[var(--text-primary)]">Reset Password</h2>
           <p className="text-xs text-[var(--text-muted)] mt-1">

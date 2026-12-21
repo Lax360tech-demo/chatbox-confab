@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, UserPlus, MessageCircle, Share2, Check, AlertCircle, Sparkles, Smile } from 'lucide-react';
+import { X, UserPlus, MessageCircle, Share2, Check, AlertCircle, Smile } from 'lucide-react';
 import api from '../../services/api';
 import Avatar from '../common/Avatar';
 import SignatureEmoji from '../common/SignatureEmoji';
@@ -275,7 +275,7 @@ export default function AddContactModal({ isOpen, onClose, onContactAdded, onSta
                 {!liveCheck.checking && liveCheck.registered === true && (
                   <div className="mt-2 p-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs flex items-center justify-between">
                     <span className="flex items-center space-x-1.5 font-medium">
-                      <span>✨ On Confab: <b>@{liveCheck.user?.username}</b></span>
+                      <span>On Confab: <b>@{liveCheck.user?.username}</b></span>
                       <SignatureEmoji emoji={liveCheck.user?.signature_emoji} />
                     </span>
                     <span className="text-[10px] bg-emerald-500/20 px-1.5 py-0.5 rounded font-bold uppercase">Ready to Chat</span>

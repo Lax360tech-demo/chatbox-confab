@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Compass, Sparkles, Clock, Eye, ChevronRight } from 'lucide-react';
+import { Plus, Compass, Clock, Eye, ChevronRight } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
@@ -240,7 +240,7 @@ export default function ChroniclePage({ onOpenCreate, onOpenViewer }) {
         {recentUpdates.length === 0 && viewedUpdates.length === 0 && !loading && (
           <div className="p-8 flex flex-col items-center justify-center text-center space-y-3">
             <div className="w-14 h-14 rounded-2xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center">
-              <Sparkles size={26} />
+              <Compass size={26} />
             </div>
             <div>
               <p className="text-sm font-bold text-[var(--text-primary)]">No updates yet</p>

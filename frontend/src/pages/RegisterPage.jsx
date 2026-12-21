@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Sparkles, Eye, EyeOff, Upload, AlertCircle, ArrowRight } from 'lucide-react';
+import { MessageSquare, Eye, EyeOff, Upload, AlertCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { formatApiError } from '../utils/formatters';
 import SignatureEmoji from '../components/common/SignatureEmoji';
@@ -96,7 +96,7 @@ export default function RegisterPage() {
         {/* Header */}
         <div className="flex flex-col items-center text-center mb-6">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[var(--accent)] to-teal-400 text-white flex items-center justify-center shadow-lg shadow-[var(--accent)]/20 mb-3">
-            <Sparkles size={24} />
+            <MessageSquare size={24} />
           </div>
           <h2 className="text-2xl font-bold text-[var(--text-primary)]">Join Confab</h2>
           <p className="text-xs text-[var(--text-muted)] mt-1">Connect Beyond Conversations.</p>

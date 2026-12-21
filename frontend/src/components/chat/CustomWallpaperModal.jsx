@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Check, Image, Sparkles } from 'lucide-react';
+import { X, Check, Image, Palette } from 'lucide-react';
 import api from '../../services/api';
 
 const SOLID_WALLPAPERS = [
@@ -63,7 +63,7 @@ export default function CustomWallpaperModal({ isOpen, onClose, conversationId, 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center space-x-2">
-            <Sparkles size={20} className="text-[var(--accent)]" />
+            <Palette size={20} className="text-[var(--accent)]" />
             <h3 className="text-lg font-bold text-[var(--text-primary)]">Custom Chat Wallpaper</h3>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-xl text-[var(--text-muted)] hover:bg-[var(--bg-hover)] cursor-pointer">

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, MessageSquare, Phone, Compass, Shield, ArrowRight } from 'lucide-react';
+import { MessageSquare, Phone, Compass, Smile, ArrowRight } from 'lucide-react';
 
 export default function WelcomePage() {
   return (
@@ -12,7 +12,7 @@ export default function WelcomePage() {
       <header className="relative z-10 flex items-center justify-between max-w-6xl mx-auto w-full">
         <div className="flex items-center space-x-3">
           <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-[var(--accent)] to-teal-400 text-white flex items-center justify-center shadow-lg shadow-[var(--accent)]/30">
-            <Sparkles size={24} />
+            <MessageSquare size={24} />
           </div>
           <div>
             <h1 className="text-xl font-black tracking-tight text-[var(--text-primary)]">CONFAB</h1>
@@ -41,7 +41,7 @@ export default function WelcomePage() {
       {/* Hero Content */}
       <main className="relative z-10 max-w-4xl mx-auto w-full text-center my-auto py-12 flex flex-col items-center">
         <div className="inline-flex items-center space-x-2 px-3 py-1.5 rounded-full bg-[var(--accent-light)] border border-[var(--accent)]/30 text-[var(--accent)] text-xs font-semibold mb-6">
-          <Sparkles size={14} />
+          <MessageSquare size={14} />
           <span>Real-time Messaging • WebRTC Calls • 24h Chronicles</span>
         </div>
 
@@ -62,7 +62,7 @@ export default function WelcomePage() {
             { title: 'Real-Time Chat', desc: 'Instant WebSocket delivery', icon: MessageSquare },
             { title: 'WebRTC Calls', desc: 'Direct HD audio & video', icon: Phone },
             { title: 'Chronicles', desc: '24-hour disappearing updates', icon: Compass },
-            { title: 'Signature Emojis', desc: 'Unique profile branding', icon: Sparkles },
+            { title: 'Signature Emojis', desc: 'Unique profile branding', icon: Smile },
           ].map((f, i) => {
             const Icon = f.icon;
             return (

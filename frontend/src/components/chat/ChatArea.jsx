@@ -6,7 +6,7 @@ import {
   MoreVertical,
   Pin,
   Image,
-  Sparkles,
+  Palette,
   ArrowLeft,
   X,
   Users,
@@ -456,7 +456,7 @@ export default function ChatArea({
             className="p-2 rounded-xl hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             title="Custom Wallpaper"
           >
-            <Sparkles size={19} />
+            <Palette size={19} />
           </button>
 
           {onDeleteConversation && (

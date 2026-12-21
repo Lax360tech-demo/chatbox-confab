@@ -119,8 +119,9 @@ async def call_action(call_id: str, req: CallActionRequest, current_user_id: str
 
     await db.calls.update_one(query, {"$set": update_data})
 
-    # Notify caller or receivers
-    target_ids = [call["caller_id"]] + [r for r in call.get("receiver_ids", []) if r != current_user_id]
+    # Notify the other participant(s) (do not echo back to the actor)
+    all_participants = [str(call["caller_id"])] + [str(r) for r in call.get("receiver_ids", [])]
+    target_ids = list(dict.fromkeys([tid for tid in all_participants if tid != str(current_user_id)]))
     for tid in target_ids:
         try:
             if req.action == "accept":

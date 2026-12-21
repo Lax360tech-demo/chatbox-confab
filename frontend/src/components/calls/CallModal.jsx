@@ -13,6 +13,8 @@ export default function CallModal() {
     isAudioMuted,
     isVideoDisabled,
     callDuration,
+    connectionState,
+    callError,
     acceptCall,
     rejectCall,
     endCall,
@@ -24,25 +26,43 @@ export default function CallModal() {
   const remoteVideoRef = useRef(null);
   const remoteAudioRef = useRef(null);
 
+  const callStatus = callState?.status;
+  const callType = callState?.callType;
+
+  // Always attach srcObject whenever stream OR mounted video element changes
   useEffect(() => {
-    if (localVideoRef.current && localStream) {
-      localVideoRef.current.srcObject = localStream;
+    const videoEl = localVideoRef.current;
+    if (videoEl && localStream) {
+      if (videoEl.srcObject !== localStream) {
+        videoEl.srcObject = localStream;
+      }
+      videoEl.play().catch(() => {});
     }
-  }, [localStream]);
+  }, [localStream, callStatus, callType]);
 
   useEffect(() => {
-    if (remoteVideoRef.current && remoteStream) {
-      remoteVideoRef.current.srcObject = remoteStream;
+    const videoEl = remoteVideoRef.current;
+    if (videoEl && remoteStream) {
+      if (videoEl.srcObject !== remoteStream) {
+        videoEl.srcObject = remoteStream;
+      }
+      videoEl.play().catch(() => {});
     }
-    if (remoteAudioRef.current && remoteStream) {
-      remoteAudioRef.current.srcObject = remoteStream;
+    const audioEl = remoteAudioRef.current;
+    if (audioEl && remoteStream) {
+      if (audioEl.srcObject !== remoteStream) {
+        audioEl.srcObject = remoteStream;
+      }
+      audioEl.play().catch(() => {});
     }
-  }, [remoteStream]);
+  }, [remoteStream, callStatus, callType]);
 
   if (!callState) return null;
 
   const isIncoming = callState.direction === 'incoming' && callState.status === 'ringing';
   const isVideo = callState.callType === 'video';
+  const hasRemoteVideo = Boolean(remoteStream && remoteStream.getVideoTracks().length > 0);
+  const showVideoStage = isVideo && (callState.status === 'connected' || callState.status === 'calling');
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
@@ -64,27 +84,37 @@ export default function CallModal() {
           </div>
           <p className="text-sm font-medium text-[var(--text-muted)] mt-1 capitalize">
             {callState.status === 'connected' ? (
-              <span className="text-emerald-400 font-semibold">{formatDuration(callDuration)}</span>
+              connectionState === 'reconnecting' ? (
+                <span className="text-amber-400 font-semibold">Reconnecting...</span>
+              ) : connectionState === 'failed' ? (
+                <span className="text-rose-400 font-semibold">Connection failed</span>
+              ) : (
+                <span className="text-emerald-400 font-semibold">{formatDuration(callDuration)}</span>
+              )
             ) : isIncoming ? (
               `Incoming ${callState.callType} Call...`
             ) : (
               `Calling ${callState.targetName}...`
             )}
           </p>
+          {callError && (
+            <p className="text-xs text-rose-400 mt-2 max-w-sm">{callError}</p>
+          )}
         </div>
 
-        {/* Video Containers if Video Call & Connected */}
-        {isVideo && callState.status === 'connected' && (
+        {/* Video Containers — always mount <video> elements so srcObject attaches reliably */}
+        {showVideoStage && (
           <div className="relative w-full h-72 sm:h-80 bg-black rounded-2xl overflow-hidden mb-6 flex items-center justify-center">
-            {remoteStream ? (
-              <video
-                ref={remoteVideoRef}
-                autoPlay
-                playsInline
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="text-[var(--text-muted)]">Connecting video stream...</div>
+            <video
+              ref={remoteVideoRef}
+              autoPlay
+              playsInline
+              className={`w-full h-full object-cover ${hasRemoteVideo && callState.status === 'connected' ? 'block' : 'hidden'}`}
+            />
+            {!(hasRemoteVideo && callState.status === 'connected') && (
+              <div className="text-sm text-[var(--text-muted)]">
+                {callState.status === 'calling' ? 'Waiting for answer...' : 'Connecting video stream...'}
+              </div>
             )}
             {/* Self Video PiP */}
             <div className="absolute top-3 right-3 w-24 h-32 sm:w-28 sm:h-36 bg-gray-900 border-2 border-white/20 rounded-xl overflow-hidden shadow-lg">
@@ -93,7 +123,7 @@ export default function CallModal() {
                 autoPlay
                 playsInline
                 muted
-                className="w-full h-full object-cover mirror"
+                className="w-full h-full object-cover scale-x-[-1]"
               />
             </div>
           </div>

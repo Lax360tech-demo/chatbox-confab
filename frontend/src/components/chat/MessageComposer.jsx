@@ -39,6 +39,7 @@ export default function MessageComposer({
   const fileInputRef = useRef(null);
   const docInputRef = useRef(null);
   const textareaRef = useRef(null);
+  const cursorRef = useRef(null);
 
   useEffect(() => {
     if (editingMessage) {
@@ -49,6 +50,7 @@ export default function MessageComposer({
   const handleTextChange = (e) => {
     const val = e.target.value;
     setText(val);
+    cursorRef.current = e.target.selectionStart ?? val.length;
 
     if (onTyping) {
       onTyping(true);
@@ -63,19 +65,27 @@ export default function MessageComposer({
     const textarea = textareaRef.current;
     if (!textarea) {
       setText((prev) => prev + emoji);
-      setShowEmojiPicker(false);
       return;
     }
-    const start = textarea.selectionStart ?? text.length;
-    const end = textarea.selectionEnd ?? text.length;
-    const newText = text.slice(0, start) + emoji + text.slice(end);
-    setText(newText);
-    setShowEmojiPicker(false);
-    setTimeout(() => {
-      textarea.focus();
-      const cursor = start + emoji.length;
-      textarea.setSelectionRange(cursor, cursor);
-    }, 10);
+
+    setText((prev) => {
+      const start =
+        cursorRef.current !== null && cursorRef.current <= prev.length
+          ? cursorRef.current
+          : textarea.selectionStart ?? prev.length;
+      const end =
+        cursorRef.current !== null && cursorRef.current <= prev.length
+          ? cursorRef.current
+          : textarea.selectionEnd ?? prev.length;
+      const newText = prev.slice(0, start) + emoji + prev.slice(end);
+      const nextCursor = start + emoji.length;
+      cursorRef.current = nextCursor;
+      requestAnimationFrame(() => {
+        textarea.focus();
+        textarea.setSelectionRange(nextCursor, nextCursor);
+      });
+      return newText;
+    });
   };
 
   const handleSend = () => {
@@ -83,6 +93,8 @@ export default function MessageComposer({
       if (text.trim()) {
         onSaveEdit(editingMessage.id, text.trim());
         setText('');
+        cursorRef.current = null;
+        setShowEmojiPicker(false);
       }
       return;
     }
@@ -94,6 +106,8 @@ export default function MessageComposer({
         reply_to: replyingTo?.id || null,
       });
       setText('');
+      cursorRef.current = null;
+      setShowEmojiPicker(false);
       if (onTyping) onTyping(false);
       if (replyingTo && onCancelReply) onCancelReply();
     }
@@ -281,8 +295,16 @@ export default function MessageComposer({
         <div className="relative">
           <button
             type="button"
-            onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-            className="p-2.5 rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            data-emoji-trigger="true"
+            onClick={() => {
+              cursorRef.current = textareaRef.current?.selectionStart ?? null;
+              setShowEmojiPicker((prev) => !prev);
+            }}
+            className={`p-2.5 rounded-xl transition-colors cursor-pointer ${
+              showEmojiPicker
+                ? 'bg-[var(--accent)] text-white'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+            }`}
             title="Insert Emoji (or use Win + .)"
           >
             <Smile size={20} />

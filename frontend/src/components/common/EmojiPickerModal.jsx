@@ -49,7 +49,11 @@ export default function EmojiPickerModal({ onSelect, onClose, isOpen, className 
     if (!isOpen) return;
 
     const handlePointerDown = (e) => {
-      if (modalRef.current && !modalRef.current.contains(e.target)) {
+      if (
+        modalRef.current &&
+        !modalRef.current.contains(e.target) &&
+        !e.target.closest?.('[data-emoji-trigger="true"]')
+      ) {
         onClose?.();
       }
     };
@@ -78,7 +82,7 @@ export default function EmojiPickerModal({ onSelect, onClose, isOpen, className 
   return (
     <div
       ref={modalRef}
-      className={`absolute z-[100] w-80 sm:w-96 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-2xl p-3 flex flex-col animate-in fade-in zoom-in-95 duration-150 backdrop-blur-md ${className || 'bottom-16 left-2 sm:left-4'}`}
+      className={`absolute z-[100] w-[calc(100vw-1rem)] max-w-sm sm:w-96 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-2xl p-3 flex flex-col animate-in fade-in zoom-in-95 duration-150 backdrop-blur-md ${className || 'bottom-16 left-2 sm:left-4'}`}
     >
       {/* Category header tabs */}
       <div className="flex items-center justify-between pb-2 border-b border-[var(--border-subtle)]">
@@ -113,7 +117,7 @@ export default function EmojiPickerModal({ onSelect, onClose, isOpen, className 
       </div>
 
       {/* Grid of emojis */}
-      <div className="grid grid-cols-8 gap-1.5 py-3 h-56 overflow-y-auto pr-1">
+      <div className="grid grid-cols-7 sm:grid-cols-8 gap-1 sm:gap-1.5 py-3 h-56 overflow-y-auto pr-1">
         {currentEmojis.map((emoji, index) => (
           <button
             key={index}

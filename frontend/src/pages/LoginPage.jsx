@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MessageSquare, Eye, EyeOff, AlertCircle, ArrowRight, Lock, Phone } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle, ArrowRight, Lock, Phone } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { formatApiError } from '../utils/formatters';
+import AppLogo from '../components/common/AppLogo';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -37,9 +38,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-3xl shadow-2xl p-6 sm:p-8">
         {/* Logo and Title */}
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[var(--accent)] to-teal-400 text-white flex items-center justify-center shadow-lg shadow-[var(--accent)]/20 mb-3">
-            <MessageSquare size={24} />
-          </div>
+          <AppLogo className="w-16 h-16 drop-shadow-lg mb-3" />
           <h2 className="text-2xl font-bold text-[var(--text-primary)]">Welcome Back</h2>
           <p className="text-xs text-[var(--text-muted)] mt-1">Sign in to your Lax360 Meetings account.</p>
         </div>

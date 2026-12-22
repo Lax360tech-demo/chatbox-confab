@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { MessageSquare, Video, Calendar, Smile, ArrowRight } from 'lucide-react';
+import AppLogo from '../components/common/AppLogo';
 
 export default function WelcomePage() {
   return (
@@ -11,9 +12,7 @@ export default function WelcomePage() {
       {/* Header */}
       <header className="relative z-10 flex items-center justify-between max-w-6xl mx-auto w-full">
         <div className="flex items-center space-x-3">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-[var(--accent)] to-teal-400 text-white flex items-center justify-center shadow-lg shadow-[var(--accent)]/30">
-            <MessageSquare size={24} />
-          </div>
+          <AppLogo className="w-12 h-12 drop-shadow-md" />
           <div>
             <h1 className="text-xl font-black tracking-tight text-[var(--text-primary)]">LAX360 MEETINGS</h1>
             <p className="text-[10px] text-[var(--accent)] font-bold tracking-wider uppercase">

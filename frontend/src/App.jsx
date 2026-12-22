@@ -10,6 +10,7 @@ import RegisterPage from './pages/RegisterPage';
 import OtpVerifyPage from './pages/OtpVerifyPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ChatDashboard from './pages/ChatDashboard';
+import AppLogo from './components/common/AppLogo';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated, loading } = useAuth();
@@ -18,7 +19,8 @@ function ProtectedRoute({ children }) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[var(--bg-main)] text-[var(--text-muted)] text-sm">
         <div className="flex flex-col items-center space-y-3">
-          <div className="w-10 h-10 border-4 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
+          <AppLogo className="w-16 h-16 drop-shadow-lg animate-pulse" />
+          <div className="w-8 h-8 border-[3px] border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
           <p className="font-semibold text-xs text-[var(--accent)]">LAX360 MEETINGS</p>
         </div>
       </div>

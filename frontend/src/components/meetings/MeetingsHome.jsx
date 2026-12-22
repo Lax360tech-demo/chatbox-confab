@@ -8,12 +8,9 @@ import {
   Check,
   Clock,
   Users,
-  MonitorUp,
-  Hand,
-  MessageSquare,
-  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import AppLogo from '../common/AppLogo';
 import api from '../../services/api';
 
 function formatScheduleBadge(iso) {
@@ -85,7 +82,7 @@ export default function MeetingsHome({
 
           <div className="relative z-10 max-w-2xl space-y-4">
             <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-[var(--accent-light)] text-[var(--accent)] text-[11px] font-bold uppercase tracking-wider">
-              <Sparkles size={13} />
+              <AppLogo className="w-4 h-4" />
               <span>Lax360 Meetings</span>
             </div>
 
@@ -259,41 +256,6 @@ export default function MeetingsHome({
             </div>
           </section>
         )}
-
-        {/* Feature Capabilities Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {[
-            {
-              icon: MonitorUp,
-              title: 'Screen Sharing',
-              desc: 'Present your entire screen, window, or browser tab in real time with spotlight mode.',
-            },
-            {
-              icon: Hand,
-              title: 'Raise Hand & Reactions',
-              desc: 'Signal to speak and send live floating emoji reactions across the meeting room.',
-            },
-            {
-              icon: MessageSquare,
-              title: 'In-Meeting Chat & Controls',
-              desc: 'Send persisted messages, pin speakers, mute participants, and lock rooms as host.',
-            },
-          ].map((item, i) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={i}
-                className="p-4 rounded-2xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)] space-y-2"
-              >
-                <div className="w-9 h-9 rounded-xl bg-[var(--accent-light)] text-[var(--accent)] flex items-center justify-center">
-                  <Icon size={18} />
-                </div>
-                <h4 className="text-xs font-bold text-[var(--text-primary)]">{item.title}</h4>
-                <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">{item.desc}</p>
-              </div>
-            );
-          })}
-        </div>
       </div>
     </div>
   );

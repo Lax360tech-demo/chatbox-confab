@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MessageSquare, Eye, EyeOff, Upload, AlertCircle, ArrowRight } from 'lucide-react';
+import { Eye, EyeOff, Upload, AlertCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { formatApiError } from '../utils/formatters';
 import SignatureEmoji from '../components/common/SignatureEmoji';
 import Avatar from '../components/common/Avatar';
+import AppLogo from '../components/common/AppLogo';
 import api from '../services/api';
 
 const DEFAULT_SIGNATURE_EMOJIS = ['🚀', '🔥', '💫', '🌻', '🦋', '🎧', '🌙', '⚡'];
@@ -95,9 +96,7 @@ export default function RegisterPage() {
       <div className="w-full max-w-lg bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-3xl shadow-2xl p-6 sm:p-8">
         {/* Header */}
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[var(--accent)] to-teal-400 text-white flex items-center justify-center shadow-lg shadow-[var(--accent)]/20 mb-3">
-            <MessageSquare size={24} />
-          </div>
+          <AppLogo className="w-16 h-16 drop-shadow-lg mb-3" />
           <h2 className="text-2xl font-bold text-[var(--text-primary)]">Join Lax360 Meetings</h2>
           <p className="text-xs text-[var(--text-muted)] mt-1">Connect Beyond Conversations.</p>
         </div>

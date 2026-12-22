@@ -9,7 +9,6 @@ import {
   LogOut,
   Upload,
   Settings,
-  MessageSquare,
   Check,
   CheckCircle2,
   Save,
@@ -17,6 +16,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useTheme, THEMES } from '../../context/ThemeContext';
 import Avatar from '../common/Avatar';
+import AppLogo from '../common/AppLogo';
 import SignatureEmoji from '../common/SignatureEmoji';
 import EmojiPickerModal from '../common/EmojiPickerModal';
 import api from '../../services/api';
@@ -415,9 +415,7 @@ export default function SettingsModal({ isOpen, onClose }) {
             {/* 5. About Lax360 Meetings */}
             {activeSection === 'help' && (
               <div className="text-center py-6 space-y-3">
-                <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-[var(--accent)] to-purple-500 text-white flex items-center justify-center mx-auto shadow-lg">
-                  <MessageSquare size={32} />
-                </div>
+                <AppLogo className="w-20 h-20 drop-shadow-lg mx-auto" />
                 <h4 className="text-lg font-bold text-[var(--text-primary)]">LAX360 MEETINGS</h4>
                 <p className="text-xs text-[var(--accent)] font-semibold">Connect Beyond Conversations.</p>
                 <p className="text-xs text-[var(--text-muted)] max-w-sm mx-auto leading-relaxed">

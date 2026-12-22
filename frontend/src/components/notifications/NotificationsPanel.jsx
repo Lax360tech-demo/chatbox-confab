@@ -9,10 +9,17 @@ import {
   X,
   Clock,
   ArrowRight,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import Avatar from '../common/Avatar';
 import SignatureEmoji from '../common/SignatureEmoji';
 import { formatTime } from '../../utils/formatters';
+import {
+  isNotificationSoundEnabled,
+  setNotificationSoundEnabled,
+  playMeetingNotificationSound,
+} from '../../utils/notificationSound';
 
 function formatScheduledLabel(iso) {
   if (!iso) return null;
@@ -42,13 +49,24 @@ export default function NotificationsPanel({
       ? Notification.permission
       : 'unsupported'
   );
+  const [soundOn, setSoundOn] = useState(() => isNotificationSoundEnabled());
 
   const handleEnableBrowserAlerts = async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) return;
     try {
       const result = await Notification.requestPermission();
       setBrowserPerm(result);
+      if (result === 'granted') {
+        playMeetingNotificationSound({ force: true });
+      }
     } catch {}
+  };
+
+  const handleToggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    setNotificationSoundEnabled(next);
+    if (next) playMeetingNotificationSound({ force: true });
   };
 
   return (
@@ -81,15 +99,27 @@ export default function NotificationsPanel({
 
         {/* Actions row */}
         <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            disabled={unreadCount === 0}
-            onClick={onMarkAllRead}
-            className="text-[11px] font-semibold text-[var(--accent)] hover:underline disabled:opacity-40 flex items-center space-x-1 cursor-pointer"
-          >
-            <CheckCheck size={14} />
-            <span>Mark all read</span>
-          </button>
+          <div className="flex items-center space-x-3">
+            <button
+              type="button"
+              disabled={unreadCount === 0}
+              onClick={onMarkAllRead}
+              className="text-[11px] font-semibold text-[var(--accent)] hover:underline disabled:opacity-40 flex items-center space-x-1 cursor-pointer"
+            >
+              <CheckCheck size={14} />
+              <span>Mark all read</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              className="text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--accent)] flex items-center space-x-1 cursor-pointer"
+              title={soundOn ? 'Mute notification sound' : 'Unmute notification sound'}
+            >
+              {soundOn ? <Volume2 size={14} /> : <VolumeX size={14} className="text-rose-400" />}
+              <span>{soundOn ? 'Sound On' : 'Muted'}</span>
+            </button>
+          </div>
 
           {notifications.length > 0 && (
             <button

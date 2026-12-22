@@ -35,6 +35,11 @@ import AppLogo from '../components/common/AppLogo';
 import Avatar from '../components/common/Avatar';
 import SignatureEmoji from '../components/common/SignatureEmoji';
 import { formatTime } from '../utils/formatters';
+import {
+  playMeetingNotificationSound,
+  playMessageNotificationSound,
+  showSystemNotification,
+} from '../utils/notificationSound';
 
 export default function ChatDashboard() {
   const { user } = useAuth();
@@ -79,6 +84,31 @@ export default function ChatDashboard() {
   const [showSettings, setShowSettings] = useState(false);
   const [showPlusMenu, setShowPlusMenu] = useState(false);
   const plusMenuRef = useRef(null);
+  const recentMeetingAlertsRef = useRef(new Map());
+  const originalTitleRef = useRef(typeof document !== 'undefined' ? document.title : 'Lax360 Meetings');
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        document.title = originalTitleRef.current || 'Lax360 Meetings';
+      }
+    };
+    const handleServiceWorkerMessage = (event) => {
+      if (event.data?.type === 'OPEN_MEETING' && event.data?.code) {
+        handleOpenMeetingByCode(event.data.code);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleServiceWorkerMessage);
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleServiceWorkerMessage);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!showPlusMenu) return;
@@ -202,6 +232,17 @@ export default function ChatDashboard() {
           message_id: newMsg.id,
           conversation_id: convId,
         });
+        if (document.hidden || !isActive) {
+          playMessageNotificationSound();
+        }
+        if (document.hidden) {
+          document.title = `New message from ${newMsg.sender_name || 'Chat'} • Lax360`;
+          showSystemNotification({
+            title: newMsg.sender_name || 'New message',
+            body: newMsg.message_type === 'text' ? newMsg.content : `Sent a ${newMsg.message_type}`,
+            tag: `msg-${convId}`,
+          });
+        }
       }
 
       const summary = {
@@ -343,12 +384,43 @@ export default function ChatDashboard() {
       }
     };
 
+    const triggerMeetingAlert = ({ code, title, body, hostName }) => {
+      const key = String(code || title || 'meeting');
+      const now = Date.now();
+      const last = recentMeetingAlertsRef.current.get(key) || 0;
+      if (now - last < 5000) return;
+      recentMeetingAlertsRef.current.set(key, now);
+
+      playMeetingNotificationSound();
+
+      if (document.hidden) {
+        document.title = `🔔 ${title || 'Meeting started!'} • Lax360`;
+      }
+
+      showSystemNotification({
+        title: title || 'Lax360 Meetings',
+        body: body || `Hosted by ${hostName || 'a team member'}. Click to join!`,
+        tag: `meeting-${key}`,
+        meetingCode: code || '',
+        requireInteraction: true,
+        onClick: () => {
+          if (code) handleOpenMeetingByCode(code);
+        },
+      });
+    };
+
     const handleMeetingInvited = (meeting) => {
       setMeetings((prev) => {
         const filtered = prev.filter((m) => m.code !== meeting.code);
         return [meeting, ...filtered];
       });
       setInviteToast(meeting);
+      triggerMeetingAlert({
+        code: meeting.code,
+        title: `${meeting.host_name || 'Someone'} started a meeting`,
+        body: `"${meeting.title || 'Lax360 Meeting'}" — click to join now.`,
+        hostName: meeting.host_name,
+      });
     };
 
     const handleNotificationNew = (notif) => {
@@ -359,21 +431,15 @@ export default function ChatDashboard() {
       });
       setUnreadNotifications((c) => c + 1);
 
-      // Show native browser desktop notification if user enabled it
-      if (
-        typeof window !== 'undefined' &&
-        'Notification' in window &&
-        Notification.permission === 'granted'
-      ) {
-        try {
-          new Notification(notif.title || 'Lax360 Meetings Notification', {
-            body: notif.message || '',
-          });
-        } catch {}
-      }
-
-      // Show floating in-app toast for meeting notifications
       if (notif.meeting_code) {
+        triggerMeetingAlert({
+          code: notif.meeting_code,
+          title: notif.title || 'Lax360 Meetings',
+          body: notif.message || '',
+          hostName: notif.host_name,
+        });
+
+        // Show floating in-app toast for meeting notifications
         setInviteToast({
           code: notif.meeting_code,
           title: notif.meeting_title || notif.title,
@@ -381,6 +447,13 @@ export default function ChatDashboard() {
           host_emoji: notif.host_emoji || '🚀',
           scheduled_at: notif.scheduled_at,
           isNotification: true,
+        });
+      } else {
+        playMessageNotificationSound();
+        showSystemNotification({
+          title: notif.title || 'Lax360 Meetings Notification',
+          body: notif.message || '',
+          tag: `notif-${notif.id}`,
         });
       }
     };
@@ -450,7 +523,7 @@ export default function ChatDashboard() {
         title: `${firstName}'s Instant Meeting`,
         description: '',
         is_instant: true,
-        notify_all_members: false,
+        notify_all_members: true,
         duration_minutes: 60,
         allow_chat: true,
         allow_screen_share: true,

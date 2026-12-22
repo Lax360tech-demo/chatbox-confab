@@ -12,6 +12,8 @@ import {
   Check,
   CheckCircle2,
   Save,
+  Volume2,
+  BellRing,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme, THEMES } from '../../context/ThemeContext';
@@ -20,6 +22,11 @@ import AppLogo from '../common/AppLogo';
 import SignatureEmoji from '../common/SignatureEmoji';
 import EmojiPickerModal from '../common/EmojiPickerModal';
 import api from '../../services/api';
+import {
+  isNotificationSoundEnabled,
+  setNotificationSoundEnabled,
+  playMeetingNotificationSound,
+} from '../../utils/notificationSound';
 
 const SIGNATURE_EMOJI_SUGGESTIONS = ['🔥', '💫', '🌻', '🦋', '🚀', '🎧', '🌙', '⚡', '💎', '👑'];
 
@@ -41,6 +48,12 @@ export default function SettingsModal({ isOpen, onClose }) {
   const [lastSeen, setLastSeen] = useState(user?.privacy_settings?.last_seen || 'everyone');
   const [onlineStatus, setOnlineStatus] = useState(user?.privacy_settings?.online_status || 'everyone');
   const [readReceipts, setReadReceipts] = useState(user?.privacy_settings?.read_receipts ?? true);
+  const [soundEnabled, setSoundEnabled] = useState(() => isNotificationSoundEnabled());
+  const [browserPerm, setBrowserPerm] = useState(
+    typeof window !== 'undefined' && 'Notification' in window
+      ? Notification.permission
+      : 'unsupported'
+  );
 
   if (!isOpen) return null;
 
@@ -398,6 +411,73 @@ export default function SettingsModal({ isOpen, onClose }) {
             {/* 4. Notifications */}
             {activeSection === 'notifications' && (
               <div className="space-y-3">
+                {/* Browser Desktop / Background Alerts */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3.5 bg-[var(--accent-light)] rounded-xl border border-[var(--accent)]/25">
+                  <div className="flex items-start space-x-2.5">
+                    <BellRing size={16} className="text-[var(--accent)] mt-0.5 shrink-0" />
+                    <div>
+                      <p className="text-xs font-bold text-[var(--text-primary)]">
+                        Desktop & Background Alerts
+                      </p>
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        {browserPerm === 'granted'
+                          ? 'Enabled — you will get meeting alerts even outside the app.'
+                          : browserPerm === 'denied'
+                          ? 'Blocked by browser. Allow notifications in site settings.'
+                          : browserPerm === 'unsupported'
+                          ? 'Not supported in this browser.'
+                          : 'Enable to receive meeting alerts even when this tab is minimized or in background.'}
+                      </p>
+                    </div>
+                  </div>
+                  {browserPerm === 'default' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await Notification.requestPermission();
+                          setBrowserPerm(res);
+                          if (res === 'granted') playMeetingNotificationSound({ force: true });
+                        } catch {}
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold cursor-pointer shrink-0"
+                    >
+                      Enable
+                    </button>
+                  )}
+                </div>
+
+                {/* Notification Sound + Test Button */}
+                <div className="flex items-center justify-between gap-3 p-3 bg-[var(--bg-card)] rounded-xl border border-[var(--border-subtle)]">
+                  <div>
+                    <p className="text-xs font-bold text-[var(--text-primary)]">Notification Sound</p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      Play a chime for meeting invites and incoming alerts
+                    </p>
+                  </div>
+                  <div className="flex items-center space-x-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => playMeetingNotificationSound({ force: true })}
+                      className="px-2.5 py-1 rounded-lg bg-[var(--bg-hover)] text-[var(--text-primary)] text-[11px] font-semibold flex items-center space-x-1 cursor-pointer hover:opacity-80"
+                    >
+                      <Volume2 size={13} />
+                      <span>Test</span>
+                    </button>
+                    <input
+                      type="checkbox"
+                      checked={soundEnabled}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setSoundEnabled(next);
+                        setNotificationSoundEnabled(next);
+                        if (next) playMeetingNotificationSound({ force: true });
+                      }}
+                      className="w-4 h-4 rounded text-[var(--accent)] cursor-pointer"
+                    />
+                  </div>
+                </div>
+
                 {[
                   { title: 'Message Notifications', desc: 'Show alerts for new 1-on-1 messages' },
                   { title: 'Group Notifications', desc: 'Show alerts for group messages' },

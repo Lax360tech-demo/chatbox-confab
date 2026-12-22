@@ -74,8 +74,8 @@ export default function OtpVerifyPage() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[var(--bg-main)] flex items-center justify-center p-4 sm:p-6 select-none">
-      <div className="w-full max-w-md bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-3xl shadow-2xl p-6 sm:p-8 text-center">
+    <div className="min-h-[100dvh] w-full bg-[var(--bg-main)] flex flex-col px-4 py-6 sm:p-6 overflow-y-auto select-none">
+      <div className="w-full max-w-md my-auto mx-auto bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-3xl shadow-xl p-5 sm:p-8 text-center">
         <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-4 ring-4 ring-emerald-500/10">
           <ShieldCheck size={32} />
         </div>

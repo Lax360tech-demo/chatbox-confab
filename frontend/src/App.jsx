@@ -17,7 +17,7 @@ function ProtectedRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[var(--bg-main)] text-[var(--text-muted)] text-sm">
+      <div className="min-h-[100dvh] w-full flex items-center justify-center bg-[var(--bg-main)] text-[var(--text-muted)] text-sm p-4">
         <div className="flex flex-col items-center space-y-3">
           <AppLogo className="w-16 h-16 drop-shadow-lg animate-pulse" />
           <div className="w-8 h-8 border-[3px] border-[var(--accent)] border-t-transparent rounded-full animate-spin" />

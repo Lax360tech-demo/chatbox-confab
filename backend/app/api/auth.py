@@ -76,7 +76,7 @@ async def register(req: RegisterRequest):
         "profile_picture": req.profile_picture or "",
         "about": req.about or "Hey there! I am using Lax360 Meetings.",
         "signature_emoji": req.signature_emoji or "🚀",
-        "theme": "night",
+        "theme": "bw",
         "privacy_settings": {
             "last_seen": "everyone",
             "online_status": "everyone",

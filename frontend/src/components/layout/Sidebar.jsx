@@ -26,20 +26,20 @@ export default function Sidebar({
   ];
 
   return (
-    <aside className="w-16 sm:w-20 md:w-20 h-full bg-[var(--bg-sidebar)] border-r border-[var(--border-color)] flex flex-col items-center justify-between py-4 select-none shrink-0 z-20">
+    <aside className="w-14 sm:w-16 md:w-20 h-full bg-[var(--bg-sidebar)] border-r border-[var(--border-color)] flex flex-col items-center justify-between py-3 sm:py-4 select-none shrink-0 z-20">
       {/* Top Logo */}
-      <div className="flex flex-col items-center space-y-4">
+      <div className="flex flex-col items-center space-y-3 sm:space-y-4">
         <button
           onClick={() => setActiveTab('chats')}
-          className="w-12 h-12 rounded-2xl flex items-center justify-center transition-transform hover:scale-105 cursor-pointer relative group"
+          className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center transition-transform hover:scale-105 cursor-pointer relative group"
           title="Lax360 Meetings - Connect Beyond Conversations"
         >
-          <AppLogo className="w-11 h-11 drop-shadow-md group-hover:scale-105 transition-transform" />
-          <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-400 rounded-full border-2 border-[var(--bg-sidebar)]" />
+          <AppLogo className="w-9 h-9 sm:w-11 sm:h-11 drop-shadow-md group-hover:scale-105 transition-transform" />
+          <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 sm:w-3 sm:h-3 bg-emerald-400 rounded-full border-2 border-[var(--bg-sidebar)]" />
         </button>
 
         {/* Navigation Items */}
-        <nav className="flex flex-col items-center space-y-2 mt-4">
+        <nav className="flex flex-col items-center space-y-1.5 sm:space-y-2 mt-2 sm:mt-4">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -47,7 +47,7 @@ export default function Sidebar({
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className={`relative w-12 h-12 rounded-2xl flex items-center justify-center transition-all cursor-pointer group ${
+                className={`relative w-10 h-10 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center transition-all cursor-pointer group ${
                   isActive
                     ? 'bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/30'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'

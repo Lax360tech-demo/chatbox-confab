@@ -161,25 +161,60 @@ async def add_group_member(group_id: str, req: GroupMemberActionRequest, current
     if current_user_id not in group.get("admins", []) and current_user_id != group.get("creator_id"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only admins can add members")
 
-    target_user_id = req.user_id
-    if target_user_id in group.get("members", []):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User is already a member")
+    requested_ids = []
+    if req.user_ids:
+        requested_ids.extend(req.user_ids)
+    if req.user_id:
+        requested_ids.append(req.user_id)
+    # Deduplicate while preserving order
+    unique_ids = list(dict.fromkeys([uid for uid in requested_ids if uid]))
+    if not unique_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="At least one user_id is required")
 
-    await db.groups.update_one(query, {"$addToSet": {"members": target_user_id}})
-    await db.conversations.update_one({"type": "group", "group_id": group_id}, {"$addToSet": {"participants": target_user_id}})
+    existing_members = set(group.get("members", []))
+    candidate_ids = [uid for uid in unique_ids if uid not in existing_members]
+    if not candidate_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected user(s) are already members")
+
+    # Verify target users exist
+    valid_obj_ids = [ObjectId(uid) for uid in candidate_ids if ObjectId.is_valid(uid)]
+    found_cursor = db.users.find({"_id": {"$in": valid_obj_ids}}, {"_id": 1})
+    found_users = await found_cursor.to_list(length=len(valid_obj_ids) or 1)
+    to_add = [str(u["_id"]) for u in found_users]
+    if not to_add:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No valid registered users found")
+
+    now = datetime.now(timezone.utc)
+    await db.groups.update_one(
+        query,
+        {"$addToSet": {"members": {"$each": to_add}}, "$set": {"updated_at": now}}
+    )
+    await db.conversations.update_one(
+        {"type": "group", "group_id": group_id},
+        {
+            "$addToSet": {"participants": {"$each": to_add}},
+            "$pull": {"deleted_for": {"$in": to_add}},
+            "$set": {"updated_at": now},
+        }
+    )
 
     # Notify via Socket.IO
     conv = await db.conversations.find_one({"type": "group", "group_id": group_id})
     if conv:
+        conv_id = str(conv["_id"])
+        all_members = list(existing_members | set(to_add))
         try:
-            await sio.emit("member_added", {"group_id": group_id, "user_id": target_user_id}, room=f"conv:{str(conv['_id'])}")
-            await sio.emit("group_created", {"group_id": group_id, "conversation_id": str(conv["_id"])}, room=f"user:{target_user_id}")
-            for m in group.get("members", []):
-                await sio.emit("group_updated", {"group_id": group_id, "conversation_id": str(conv["_id"])}, room=f"user:{m}")
+            for uid in to_add:
+                await sio.emit("member_added", {"group_id": group_id, "user_id": uid}, room=f"conv:{conv_id}")
+                await sio.emit("group_created", {"group_id": group_id, "conversation_id": conv_id}, room=f"user:{uid}")
+            for m in all_members:
+                await sio.emit("group_updated", {"group_id": group_id, "conversation_id": conv_id}, room=f"user:{m}")
         except Exception:
             pass
 
-    return {"success": True, "message": "Member added successfully"}
+    count = len(to_add)
+    msg = "Member added successfully" if count == 1 else f"{count} members added successfully"
+    return {"success": True, "added_user_ids": to_add, "message": msg}
 
 @router.delete("/{group_id}/members/{user_id}")
 async def remove_group_member(group_id: str, user_id: str, current_user_id: str = Depends(get_current_user_id)):

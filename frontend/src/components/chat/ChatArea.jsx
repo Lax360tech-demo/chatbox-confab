@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   X,
   Trash2,
+  UserPlus,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -22,6 +23,7 @@ export default function ChatArea({
   contacts = [],
   onBack,
   onOpenDetails,
+  onAddMembers,
   onDeleteConversation,
 }) {
   const { user } = useAuth();
@@ -383,8 +385,22 @@ export default function ChatArea({
           </div>
         </div>
 
-        {/* Action Buttons: Search, Wallpaper, Delete */}
+        {/* Action Buttons: Add Member (group admin), Search, Wallpaper, Delete */}
         <div className="flex items-center space-x-1 sm:space-x-2 text-[var(--text-secondary)]">
+          {isGroup &&
+            onAddMembers &&
+            (String(conversation?.group_details?.creator_id) === String(user?.id) ||
+              conversation?.group_details?.admins?.some((id) => String(id) === String(user?.id))) && (
+              <button
+                type="button"
+                onClick={onAddMembers}
+                className="p-2 rounded-xl hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+                title="Add Members"
+              >
+                <UserPlus size={19} />
+              </button>
+            )}
+
           <button
             type="button"
             onClick={() => setShowSearch(!showSearch)}

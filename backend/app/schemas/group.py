@@ -13,7 +13,8 @@ class GroupUpdateRequest(BaseModel):
     description: Optional[str] = None
 
 class GroupMemberActionRequest(BaseModel):
-    user_id: str
+    user_id: Optional[str] = None
+    user_ids: Optional[List[str]] = None
     role: Optional[str] = Field(default="member", pattern="^(admin|member)$")
 
 class GroupResponse(BaseModel):

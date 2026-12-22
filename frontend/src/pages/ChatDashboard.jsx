@@ -29,6 +29,7 @@ import NotificationsPanel from '../components/notifications/NotificationsPanel';
 import AddContactModal from '../components/contacts/AddContactModal';
 import EditContactModal from '../components/contacts/EditContactModal';
 import CreateGroupModal from '../components/groups/CreateGroupModal';
+import AddGroupMemberModal from '../components/groups/AddGroupMemberModal';
 import SettingsModal from '../components/settings/SettingsModal';
 import AppLogo from '../components/common/AppLogo';
 import Avatar from '../components/common/Avatar';
@@ -73,6 +74,8 @@ export default function ChatDashboard() {
   const [showEditContact, setShowEditContact] = useState(false);
   const [editingContact, setEditingContact] = useState(null);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [showAddGroupMembers, setShowAddGroupMembers] = useState(false);
+  const [addMemberGroupSnapshot, setAddMemberGroupSnapshot] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showPlusMenu, setShowPlusMenu] = useState(false);
   const plusMenuRef = useRef(null);
@@ -100,6 +103,11 @@ export default function ChatDashboard() {
     try {
       const res = await api.get('/conversations');
       setConversations(res.data);
+      setSelectedConversation((prev) => {
+        if (!prev) return prev;
+        const fresh = res.data.find((c) => String(c.id) === String(prev.id));
+        return fresh ? { ...prev, ...fresh } : prev;
+      });
     } catch (err) {
       console.error('Failed to load conversations:', err);
     }
@@ -561,7 +569,7 @@ export default function ChatDashboard() {
   });
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-main)] text-[var(--text-primary)]">
+    <div className="flex h-[100dvh] w-full overflow-hidden bg-[var(--bg-main)] text-[var(--text-primary)]">
       {/* 1. Left Sidebar Navigation */}
       <Sidebar
         activeTab={activeTab}
@@ -582,7 +590,7 @@ export default function ChatDashboard() {
       <div
         className={`${
           (selectedConversation && activeTab === 'chats') ? 'hidden md:flex' : 'flex'
-        } ${activeTab === 'meetings' ? 'hidden lg:flex' : ''} w-full md:w-80 lg:w-96 h-full flex-col bg-[var(--bg-secondary)] border-r border-[var(--border-color)] shrink-0 overflow-hidden select-none`}
+        } ${activeTab === 'meetings' ? 'hidden lg:flex' : ''} flex-1 min-w-0 md:flex-none md:w-80 lg:w-96 h-full flex-col bg-[var(--bg-secondary)] border-r border-[var(--border-color)] shrink-0 overflow-hidden select-none`}
       >
         {activeTab === 'chats' ? (
           <>
@@ -833,7 +841,7 @@ export default function ChatDashboard() {
           (selectedConversation && activeTab === 'chats') || activeTab === 'meetings'
             ? 'flex'
             : 'hidden md:flex'
-        } flex-1 h-full overflow-hidden flex-col bg-[var(--bg-main)]`}
+        } flex-1 min-w-0 h-full overflow-hidden flex-col bg-[var(--bg-main)]`}
       >
         {activeTab === 'meetings' ? (
           <MeetingsHome
@@ -849,6 +857,10 @@ export default function ChatDashboard() {
             contacts={contacts}
             onBack={() => setSelectedConversation(null)}
             onOpenDetails={() => setShowRightPanel(!showRightPanel)}
+            onAddMembers={() => {
+              setAddMemberGroupSnapshot(null);
+              setShowAddGroupMembers(true);
+            }}
             onDeleteConversation={() => {
               const otherPart = selectedConversation.participant_details?.find((p) => p.id !== user?.id);
               const contactMatch = contacts.find((ct) => ct.registered_user_id === otherPart?.id || ct.phone_number === otherPart?.phone_number);
@@ -886,6 +898,10 @@ export default function ChatDashboard() {
           conversation={selectedConversation}
           onClose={() => setShowRightPanel(false)}
           onGroupUpdated={fetchConversations}
+          onAddMembers={(grp) => {
+            setAddMemberGroupSnapshot(grp || null);
+            setShowAddGroupMembers(true);
+          }}
         />
       )}
 
@@ -975,6 +991,25 @@ export default function ChatDashboard() {
         onClose={() => setShowCreateGroup(false)}
         contacts={contacts}
         onGroupCreated={() => {
+          fetchConversations();
+        }}
+      />
+
+      <AddGroupMemberModal
+        isOpen={showAddGroupMembers && selectedConversation?.type === 'group'}
+        onClose={() => setShowAddGroupMembers(false)}
+        groupId={selectedConversation?.group_id}
+        groupName={
+          addMemberGroupSnapshot?.group_name ||
+          selectedConversation?.group_details?.group_name
+        }
+        existingMemberIds={
+          addMemberGroupSnapshot?.members ||
+          selectedConversation?.participants ||
+          []
+        }
+        contacts={contacts}
+        onMembersAdded={() => {
           fetchConversations();
         }}
       />

@@ -27,6 +27,7 @@ export function AuthProvider({ children }) {
           if (res.data.theme) {
             localStorage.setItem('confab_theme', res.data.theme);
             document.documentElement.setAttribute('data-theme', res.data.theme);
+            window.dispatchEvent(new CustomEvent('confab:theme-changed', { detail: res.data.theme }));
           }
         } catch (err) {
           console.error("Auth check failed:", err);
@@ -79,6 +80,7 @@ export function AuthProvider({ children }) {
     if (loggedUser.theme) {
       localStorage.setItem('confab_theme', loggedUser.theme);
       document.documentElement.setAttribute('data-theme', loggedUser.theme);
+      window.dispatchEvent(new CustomEvent('confab:theme-changed', { detail: loggedUser.theme }));
     }
     return res.data;
   };
@@ -97,6 +99,9 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('confab_access_token');
     localStorage.removeItem('confab_refresh_token');
     localStorage.removeItem('confab_user');
+    localStorage.setItem('confab_theme', 'bw');
+    document.documentElement.setAttribute('data-theme', 'bw');
+    window.dispatchEvent(new CustomEvent('confab:theme-changed', { detail: 'bw' }));
     setToken(null);
     setUser(null);
   };

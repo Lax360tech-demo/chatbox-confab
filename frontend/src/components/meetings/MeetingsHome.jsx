@@ -74,10 +74,10 @@ export default function MeetingsHome({
   };
 
   return (
-    <div className="flex-1 h-full overflow-y-auto p-6 sm:p-10 bg-[var(--bg-main)]">
-      <div className="max-w-4xl mx-auto space-y-8">
+    <div className="flex-1 min-w-0 h-full overflow-y-auto p-4 sm:p-6 lg:p-10 bg-[var(--bg-main)]">
+      <div className="max-w-4xl mx-auto space-y-6 sm:space-y-8">
         {/* Hero Section (Google Meet & Microsoft Teams inspired) */}
-        <div className="relative overflow-hidden rounded-3xl bg-[var(--bg-secondary)] border border-[var(--border-color)] p-7 sm:p-9 shadow-sm">
+        <div className="relative overflow-hidden rounded-3xl bg-[var(--bg-secondary)] border border-[var(--border-color)] p-5 sm:p-9 shadow-sm">
           <div className="absolute -top-24 -right-24 w-72 h-72 bg-[var(--accent)]/12 rounded-full blur-3xl pointer-events-none" />
 
           <div className="relative z-10 max-w-2xl space-y-4">
@@ -86,7 +86,7 @@ export default function MeetingsHome({
               <span>Lax360 Meetings</span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-[var(--text-primary)] leading-tight">
+            <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-[var(--text-primary)] leading-tight">
               Video meetings built for everyone, {user?.full_name?.split(' ')[0] || 'there'}.
             </h1>
 

@@ -38,7 +38,7 @@ class UserResponse(BaseModel):
     profile_picture: Optional[str] = None
     about: Optional[str] = "Hey there! I am using Lax360 Meetings."
     signature_emoji: Optional[str] = "🚀"
-    theme: str = "night"
+    theme: str = "bw"
     privacy_settings: Dict[str, Any] = {}
     notification_settings: Dict[str, Any] = {}
     last_seen: Optional[str] = None

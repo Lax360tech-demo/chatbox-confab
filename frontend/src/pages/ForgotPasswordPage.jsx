@@ -49,11 +49,11 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[var(--bg-main)] flex items-center justify-center p-4 sm:p-6 select-none">
-      <div className="w-full max-w-md bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-3xl shadow-2xl p-6 sm:p-8">
-        <div className="flex flex-col items-center text-center mb-6">
-          <AppLogo className="w-16 h-16 drop-shadow-lg mb-3" />
-          <h2 className="text-2xl font-bold text-[var(--text-primary)]">Reset Password</h2>
+    <div className="min-h-[100dvh] w-full bg-[var(--bg-main)] flex flex-col px-4 py-6 sm:p-6 overflow-y-auto select-none">
+      <div className="w-full max-w-md my-auto mx-auto bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-3xl shadow-xl p-5 sm:p-8">
+        <div className="flex flex-col items-center text-center mb-5 sm:mb-6">
+          <AppLogo className="w-14 h-14 sm:w-16 sm:h-16 drop-shadow-md mb-2.5" />
+          <h2 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)]">Reset Password</h2>
           <p className="text-xs text-[var(--text-muted)] mt-1">
             {step === 1 ? 'Enter your registered mobile number' : 'Enter the OTP and your new password'}
           </p>

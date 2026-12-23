@@ -199,6 +199,8 @@ export default function MeetingRoom({
   const [meeting, setMeeting] = useState(initialMeeting);
   const [isHost, setIsHost] = useState(String(initialMeeting.host_id) === String(user?.id));
   const [selfSid, setSelfSid] = useState(null);
+  // Admission state: 'idle' | 'joining' | 'joined' | 'reconnecting' | 'rejected' | 'ended'
+  const [joinState, setJoinState] = useState('idle');
 
   // Media States
   const [micOn, setMicOn] = useState(initialMicOn);
@@ -237,6 +239,19 @@ export default function MeetingRoom({
   const drawerTabRef = useRef(drawerTab);
   drawerTabRef.current = drawerTab;
   const selfSidRef = useRef(null);
+  const joinStateRef = useRef('idle');
+  joinStateRef.current = joinState;
+  const activeCodeRef = useRef(code);
+  const joinGenerationRef = useRef(0);
+  const historyLoadedCodeRef = useRef(null);
+  const historyAbortRef = useRef(null);
+  const mediaReadyRef = useRef(false);
+  const micOnRef = useRef(initialMicOn);
+  micOnRef.current = micOn;
+  const camOnRef = useRef(initialCamOn);
+  camOnRef.current = camOn;
+  const screenSharingRef = useRef(false);
+  screenSharingRef.current = screenSharing;
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -260,12 +275,68 @@ export default function MeetingRoom({
     return () => clearInterval(timer);
   }, []);
 
-  // Load persisted chat history
+  // Reset meeting-specific admission & chat state whenever meeting code changes (L3)
   useEffect(() => {
-    api.get(`/meetings/${code}/messages`)
-      .then((res) => setChatMessages(res.data || []))
-      .catch(() => {});
+    activeCodeRef.current = code;
+    joinGenerationRef.current += 1;
+    historyLoadedCodeRef.current = null;
+    if (historyAbortRef.current) {
+      historyAbortRef.current.abort();
+      historyAbortRef.current = null;
+    }
+    setMeeting(initialMeeting);
+    setIsHost(String(initialMeeting.host_id) === String(user?.id));
+    setSelfSid(null);
+    selfSidRef.current = null;
+    setPeers({});
+    setChatMessages([]);
+    setUnreadChat(0);
+    setJoinState('joining');
+    return () => {
+      if (historyAbortRef.current) {
+        historyAbortRef.current.abort();
+        historyAbortRef.current = null;
+      }
+    };
   }, [code]);
+
+  const closePeerConnections = useCallback(() => {
+    Object.values(pcsRef.current).forEach((pc) => pc.close());
+    pcsRef.current = {};
+    pendingIceRef.current = {};
+  }, []);
+
+  const loadChatHistoryOnce = useCallback((targetCode, gen) => {
+    if (historyLoadedCodeRef.current === targetCode) return;
+    if (activeCodeRef.current !== targetCode || joinGenerationRef.current !== gen) return;
+    historyLoadedCodeRef.current = targetCode;
+    if (historyAbortRef.current) {
+      historyAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    historyAbortRef.current = controller;
+    api.get(`/meetings/${targetCode}/messages`, { signal: controller.signal })
+      .then((res) => {
+        if (
+          controller.signal.aborted ||
+          activeCodeRef.current !== targetCode ||
+          joinGenerationRef.current !== gen
+        ) {
+          return;
+        }
+        setChatMessages(res.data || []);
+      })
+      .catch(() => {
+        if (
+          !controller.signal.aborted &&
+          activeCodeRef.current === targetCode &&
+          joinGenerationRef.current === gen
+        ) {
+          // Allow retry on subsequent confirmed join if fetch failed unexpectedly
+          historyLoadedCodeRef.current = null;
+        }
+      });
+  }, []);
 
   // Helper to create RTCPeerConnection for a given remote sid
   const createPeerConnection = useCallback((targetSid) => {
@@ -327,6 +398,24 @@ export default function MeetingRoom({
   useEffect(() => {
     if (!socket) return;
     let active = true;
+    mediaReadyRef.current = false;
+    activeCodeRef.current = code;
+    const effectGen = joinGenerationRef.current + 1;
+    joinGenerationRef.current = effectGen;
+    setJoinState('joining');
+
+    const emitMeetingJoin = () => {
+      if (!active || activeCodeRef.current !== code || !socket.connected) return;
+      const stream = localStreamRef.current;
+      const hasAudio = Boolean(stream && stream.getAudioTracks().length > 0);
+      const hasVideo = Boolean(stream && stream.getVideoTracks().length > 0);
+      socket.emit('meeting_join', {
+        code,
+        mic_on: hasAudio ? micOnRef.current : false,
+        cam_on: hasVideo ? camOnRef.current : false,
+        screen_sharing: screenSharingRef.current,
+      });
+    };
 
     const setup = async () => {
       let stream = null;
@@ -336,9 +425,9 @@ export default function MeetingRoom({
         } catch {
           try {
             stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            if (active) setCamOn(false);
+            if (active && activeCodeRef.current === code) setCamOn(false);
           } catch {
-            if (active) {
+            if (active && activeCodeRef.current === code) {
               setCamOn(false);
               setMicOn(false);
             }
@@ -346,7 +435,7 @@ export default function MeetingRoom({
         }
       }
 
-      if (!active) {
+      if (!active || activeCodeRef.current !== code || joinGenerationRef.current < effectGen) {
         stream?.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -363,22 +452,53 @@ export default function MeetingRoom({
         setLocalStream(stream);
       }
 
-      socket.emit('meeting_join', {
-        code,
-        mic_on: stream ? initialMicOn && stream.getAudioTracks().length > 0 : false,
-        cam_on: stream ? initialCamOn && stream.getVideoTracks().length > 0 : false,
-        screen_sharing: false,
-        user_name: user?.full_name,
-        user_avatar: user?.profile_picture,
-        user_emoji: user?.signature_emoji,
-      });
+      mediaReadyRef.current = true;
+      emitMeetingJoin();
+    };
+
+    const handleConnect = () => {
+      if (!active || activeCodeRef.current !== code) return;
+      if (joinStateRef.current === 'rejected' || joinStateRef.current === 'ended') return;
+      joinGenerationRef.current += 1;
+      setJoinState('joining');
+      if (mediaReadyRef.current) {
+        emitMeetingJoin();
+      }
+    };
+
+    const handleDisconnect = () => {
+      if (!active || activeCodeRef.current !== code) return;
+      if (joinStateRef.current === 'rejected' || joinStateRef.current === 'ended') return;
+      // Invalidate previous admission attempt & clean up stale WebRTC connections while preserving local media
+      joinGenerationRef.current += 1;
+      selfSidRef.current = null;
+      setSelfSid(null);
+      closePeerConnections();
+      setPeers({});
+      setPinnedSid(null);
+      setJoinState('reconnecting');
     };
 
     const handleParticipants = async (data) => {
-      if (data.code !== code) return;
+      if (!active || data.code !== code || activeCodeRef.current !== code) return;
+      if (joinStateRef.current === 'rejected' || joinStateRef.current === 'ended') return;
+      // Strict SID binding (F1.4C.4D-L4): require connected socket and exact self_sid === socket.id
+      if (
+        socket.connected !== true ||
+        typeof data.self_sid !== 'string' ||
+        data.self_sid.length === 0 ||
+        data.self_sid !== socket.id
+      ) {
+        return;
+      }
+      const confirmedGen = joinGenerationRef.current;
       selfSidRef.current = data.self_sid;
       setSelfSid(data.self_sid);
       setIsHost(Boolean(data.is_host));
+      setJoinState('joined');
+
+      // Fetch chat history strictly AFTER server-side meeting_join authorization succeeds (M1, L3)
+      loadChatHistoryOnce(code, confirmedGen);
 
       const map = {};
       for (const p of data.peers || []) {
@@ -388,12 +508,17 @@ export default function MeetingRoom({
 
       // Joining peer initiates offers to every existing peer
       for (const p of data.peers || []) {
+        if (!active || joinGenerationRef.current !== confirmedGen) return;
         try {
           const pc = createPeerConnection(p.sid);
           const offer = await pc.createOffer({
             offerToReceiveAudio: true,
             offerToReceiveVideo: true,
           });
+          if (!active || joinGenerationRef.current !== confirmedGen) {
+            pc.close();
+            return;
+          }
           await pc.setLocalDescription(offer);
           socket.emit('meeting_signal', {
             code,
@@ -522,12 +647,24 @@ export default function MeetingRoom({
 
     const handleRemoved = (data) => {
       if (data.code !== code) return;
+      setJoinState('rejected');
+      if (historyAbortRef.current) {
+        historyAbortRef.current.abort();
+        historyAbortRef.current = null;
+      }
+      closePeerConnections();
       alert(data.reason || 'You were removed from the meeting by the host.');
       onLeave();
     };
 
     const handleEnded = (data) => {
       if (data.code !== code) return;
+      setJoinState('ended');
+      if (historyAbortRef.current) {
+        historyAbortRef.current.abort();
+        historyAbortRef.current = null;
+      }
+      closePeerConnections();
       alert('The host ended the meeting for everyone.');
       onLeave();
     };
@@ -538,11 +675,19 @@ export default function MeetingRoom({
 
     const handleMeetingError = (err) => {
       if (err.code === code) {
+        setJoinState('rejected');
+        if (historyAbortRef.current) {
+          historyAbortRef.current.abort();
+          historyAbortRef.current = null;
+        }
+        closePeerConnections();
         alert(err.message || 'Could not join meeting.');
         onLeave();
       }
     };
 
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
     socket.on('meeting_participants', handleParticipants);
     socket.on('meeting_peer_joined', handlePeerJoined);
     socket.on('meeting_peer_left', handlePeerLeft);
@@ -561,7 +706,10 @@ export default function MeetingRoom({
 
     return () => {
       active = false;
+      mediaReadyRef.current = false;
       socket.emit('meeting_leave', { code });
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
       socket.off('meeting_participants', handleParticipants);
       socket.off('meeting_peer_joined', handlePeerJoined);
       socket.off('meeting_peer_left', handlePeerLeft);
@@ -576,16 +724,14 @@ export default function MeetingRoom({
       socket.off('meeting_updated', handleMeetingUpdated);
       socket.off('meeting_error', handleMeetingError);
 
-      Object.values(pcsRef.current).forEach((pc) => pc.close());
-      pcsRef.current = {};
-      pendingIceRef.current = {};
+      closePeerConnections();
 
       screenTrackRef.current?.stop();
       screenTrackRef.current = null;
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
     };
-  }, [code, socket]);
+  }, [code, socket, closePeerConnections, loadChatHistoryOnce]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -720,6 +866,7 @@ export default function MeetingRoom({
 
   const handleSendChat = async (e) => {
     e.preventDefault();
+    if (joinStateRef.current !== 'joined') return;
     const content = chatInput.trim();
     if (!content) return;
     setChatInput('');
@@ -1049,14 +1196,15 @@ export default function MeetingRoom({
                   <form onSubmit={handleSendChat} className="p-3 border-t border-white/10 flex items-center gap-2">
                     <input
                       type="text"
-                      placeholder="Send a message to everyone"
+                      placeholder={joinState === 'joined' ? 'Send a message to everyone' : 'Joining meeting...'}
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
-                      className="flex-1 px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                      disabled={joinState !== 'joined'}
+                      className="flex-1 px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-[var(--accent)] disabled:opacity-50"
                     />
                     <button
                       type="submit"
-                      disabled={!chatInput.trim()}
+                      disabled={joinState !== 'joined' || !chatInput.trim()}
                       className="p-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white disabled:opacity-40 cursor-pointer"
                     >
                       <Send size={15} />

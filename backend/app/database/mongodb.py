@@ -96,7 +96,11 @@ async def connect_to_mongo():
 
         # Initialize collections and indexes
         await _create_indexes(db_instance.db)
-        logger.info("MongoDB indexes verified successfully.")
+        from app.core.tenant import ensure_default_tenant
+        await ensure_default_tenant(db_instance.db)
+        from app.core.billing import ensure_default_plans
+        await ensure_default_plans(db_instance.db)
+        logger.info("MongoDB indexes, default tenant, and default plans verified successfully.")
     except Exception as e:
         db_instance.is_connected = False
         db_instance.client = None
@@ -145,7 +149,62 @@ async def _create_indexes(db: AsyncIOMotorDatabase):
         # Categories indexes
         await db.categories.create_index([("user_id", 1), ("category_name", 1)], unique=True)
 
-        # OTP index with TTL
+        # Tenants registry indexes
+        await db.tenants.create_index("tenant_id", unique=True)
+        await db.tenants.create_index("slug", unique=True)
+        await db.tenants.create_index("status")
+
+        # Tenant-scoped compound indexes (additive; existing single-tenant unique indexes
+        # on users.phone_number, users.username, meetings.code must be dropped only via an
+        # explicit reviewed production migration before onboarding non-default tenants with
+        # overlapping usernames/phones/meeting codes).
+        await db.users.create_index([("tenant_id", 1), ("phone_number", 1)], unique=True)
+        await db.users.create_index([("tenant_id", 1), ("username", 1)], unique=True)
+        await db.contacts.create_index([("tenant_id", 1), ("owner_id", 1), ("phone_number", 1)], unique=True)
+        await db.conversations.create_index([("tenant_id", 1), ("participants", 1)])
+        await db.conversations.create_index([("tenant_id", 1), ("updated_at", -1)])
+        await db.messages.create_index([("tenant_id", 1), ("conversation_id", 1), ("created_at", -1)])
+        await db.meetings.create_index([("tenant_id", 1), ("code", 1)], unique=True)
+        await db.meetings.create_index([("tenant_id", 1), ("host_id", 1), ("created_at", -1)])
+        await db.meeting_messages.create_index([("tenant_id", 1), ("meeting_code", 1), ("created_at", 1)])
+        await db.notifications.create_index([("tenant_id", 1), ("user_id", 1), ("created_at", -1)])
+        await db.polls.create_index([("tenant_id", 1), ("conversation_id", 1)])
+        await db.categories.create_index([("tenant_id", 1), ("user_id", 1), ("category_name", 1)], unique=True)
+        await db.otps.create_index([("tenant_id", 1), ("phone_number", 1)])
+        await db.refresh_tokens.create_index("token_hash", unique=True)
+        await db.refresh_tokens.create_index([("tenant_id", 1), ("user_id", 1)])
+        await db.refresh_tokens.create_index("family_id")
+        await db.refresh_tokens.create_index("expires_at", expireAfterSeconds=0)
+        await db.uploads.create_index([("tenant_id", 1), ("category", 1), ("filename", 1)], unique=True)
+        await db.uploads.create_index([("tenant_id", 1), ("owner_id", 1), ("created_at", -1)])
+
+        # Phase 2 Developer Platform indexes
+        await db.api_keys.create_index("key_hash", unique=True)
+        await db.api_keys.create_index("key_id", unique=True)
+        await db.api_keys.create_index([("tenant_id", 1), ("status", 1)])
+        await db.api_key_audit.create_index([("tenant_id", 1), ("key_id", 1), ("timestamp", -1)])
+        await db.api_usage_logs.create_index([("tenant_id", 1), ("timestamp", -1)])
+        await db.api_usage_logs.create_index([("key_id", 1), ("timestamp", -1)])
+        await db.webhooks.create_index([("tenant_id", 1), ("webhook_id", 1)], unique=True)
+        await db.webhook_deliveries.create_index([("tenant_id", 1), ("webhook_id", 1), ("created_at", -1)])
+
+        # Phase 4 Billing, Subscriptions & Webhook Job Queue indexes
+        await db.subscription_plans.create_index("plan_id", unique=True)
+        await db.subscriptions.create_index("tenant_id", unique=True)
+        await db.subscriptions.create_index("status")
+        await db.payments.create_index("payment_id", unique=True)
+        await db.payments.create_index([("tenant_id", 1), ("created_at", -1)])
+        await db.payments.create_index("provider_order_id", unique=True)
+        await db.invoices.create_index("invoice_id", unique=True)
+        await db.invoices.create_index("invoice_number", unique=True)
+        await db.invoices.create_index([("tenant_id", 1), ("created_at", -1)])
+        await db.billing_webhook_events.create_index("event_id", unique=True)
+        await db.billing_audit.create_index([("tenant_id", 1), ("timestamp", -1)])
+        await db.webhook_jobs.create_index("job_id", unique=True)
+        await db.webhook_jobs.create_index([("status", 1), ("next_attempt_at", 1)])
+        await db.webhook_jobs.create_index("idempotency_key", unique=True)
+
+        # Existing OTP index with TTL
         await db.otps.create_index("expires_at", expireAfterSeconds=0)
         await db.otps.create_index("phone_number")
     except Exception as e:

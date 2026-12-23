@@ -4,7 +4,9 @@ from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 from fastapi import APIRouter, HTTPException, status, Depends, Query
 from app.database.mongodb import get_database
+from app.core.authz import build_public_user_profile, require_conversation_member
 from app.core.security import get_current_user_id
+from app.core.tenant import get_scoped_tenant_id, tenant_query
 from app.schemas.message import MessageSendRequest, MessageEditRequest, MessageReactionRequest, MessageDeleteRequest, MessageResponse
 from app.sockets.socket_manager import sio, get_user_sids
 from app.utils.helpers import serialize_doc
@@ -12,10 +14,11 @@ from app.utils.helpers import serialize_doc
 logger = logging.getLogger("lax360.messages")
 router = APIRouter(prefix="/messages", tags=["Messages"])
 
-async def broadcast_to_conversation_and_participants(db, conv_id: str, event: str, data: dict):
+async def broadcast_to_conversation_and_participants(db, conv_id: str, event: str, data: dict, *, tenant_id: str | None = None):
     try:
         conv_id_str = str(conv_id)
-        query = {"_id": ObjectId(conv_id_str)} if ObjectId.is_valid(conv_id_str) else {"_id": conv_id_str}
+        base_q = {"_id": ObjectId(conv_id_str)} if ObjectId.is_valid(conv_id_str) else {"_id": conv_id_str}
+        query = tenant_query(tenant_id, base_q) if tenant_id else base_q
         conv = await db.conversations.find_one(query)
         if conv and conv.get("participants"):
             seen = set()
@@ -32,35 +35,70 @@ async def broadcast_to_conversation_and_participants(db, conv_id: str, event: st
 @router.post("", response_model=MessageResponse)
 async def send_message(req: MessageSendRequest, current_user_id: str = Depends(get_current_user_id)):
     db = get_database()
+    tenant_id = await get_scoped_tenant_id(db, current_user_id)
     
-    # Verify conversation existence and membership
-    conv_query = {"_id": ObjectId(req.conversation_id)} if ObjectId.is_valid(req.conversation_id) else {"_id": req.conversation_id}
-    conv = await db.conversations.find_one(conv_query)
-    if not conv:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
-    if current_user_id not in conv.get("participants", []):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this conversation")
+    # Verify conversation existence, tenant ownership, and membership
+    conv = await require_conversation_member(db, req.conversation_id, current_user_id, tenant_id=tenant_id)
+    conv_query = tenant_query(tenant_id, {"_id": conv["_id"]})
 
-    # Fetch sender user profile
+    # Fetch sender user profile with narrow projection and public-only snapshot privacy
     sender_query = {"_id": ObjectId(current_user_id)} if ObjectId.is_valid(current_user_id) else {"_id": current_user_id}
-    sender = await db.users.find_one(sender_query)
-    sender_name = sender.get("full_name", "User") if sender else "User"
-    sender_avatar = sender.get("profile_picture", "") if sender else ""
-    sender_emoji = sender.get("signature_emoji", "🚀") if sender else "🚀"
+    sender = await db.users.find_one(
+        sender_query,
+        {"full_name": 1, "profile_picture": 1, "signature_emoji": 1, "privacy_settings": 1},
+    )
+    if sender:
+        sender_public = build_public_user_profile(sender, is_self=False, is_contact=False)
+        sender_name = sender_public["full_name"] or "User"
+        sender_avatar = sender_public["profile_picture"]
+        sender_emoji = sender_public["signature_emoji"]
+    else:
+        sender_name = "User"
+        sender_avatar = ""
+        sender_emoji = "🚀"
 
-    # Handle reply_to preview if present
+    # Handle reply_to preview if present (strictly scoped to the same conversation)
     reply_preview = None
     if req.reply_to:
-        reply_query = {"_id": ObjectId(req.reply_to)} if ObjectId.is_valid(req.reply_to) else {"_id": req.reply_to}
-        reply_msg = await db.messages.find_one(reply_query)
-        if reply_msg:
-            reply_preview = {
-                "id": str(reply_msg["_id"]),
-                "sender_id": reply_msg.get("sender_id"),
-                "sender_name": reply_msg.get("sender_name", ""),
-                "content": reply_msg.get("content", ""),
-                "message_type": reply_msg.get("message_type", "text")
-            }
+        reply_id_str = str(req.reply_to).strip()
+        if not reply_id_str:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Replied message not found")
+        reply_base = {"_id": ObjectId(reply_id_str)} if ObjectId.is_valid(reply_id_str) else {"_id": reply_id_str}
+        # Fetch only authorization metadata first within tenant so cross-tenant/conv content is never read.
+        reply_meta = await db.messages.find_one(
+            tenant_query(tenant_id, reply_base),
+            {"_id": 1, "conversation_id": 1, "deleted_for_everyone": 1},
+        )
+        if not reply_meta:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Replied message not found")
+        reply_conv_id = reply_meta.get("conversation_id")
+        if reply_conv_id is None or str(reply_conv_id) != str(req.conversation_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot reply to a message from another conversation",
+            )
+        if reply_meta.get("deleted_for_everyone"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot reply to a deleted message",
+            )
+        reply_msg = await db.messages.find_one(
+            {
+                "_id": reply_meta["_id"],
+                "conversation_id": reply_conv_id,
+                "deleted_for_everyone": {"$ne": True},
+            },
+            {"_id": 1, "sender_id": 1, "sender_name": 1, "content": 1, "message_type": 1},
+        )
+        if not reply_msg:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Replied message not found")
+        reply_preview = {
+            "id": str(reply_msg["_id"]),
+            "sender_id": reply_msg.get("sender_id"),
+            "sender_name": reply_msg.get("sender_name", ""),
+            "content": reply_msg.get("content", ""),
+            "message_type": reply_msg.get("message_type", "text"),
+        }
 
     now = datetime.now(timezone.utc)
     participants = [str(p) for p in conv.get("participants", [])]
@@ -72,6 +110,7 @@ async def send_message(req: MessageSendRequest, current_user_id: str = Depends(g
     initial_status = "delivered" if online_recipients else "sent"
 
     msg_doc = {
+        "tenant_id": tenant_id,
         "conversation_id": req.conversation_id,
         "sender_id": current_user_id,
         "sender_name": sender_name,
@@ -162,31 +201,37 @@ async def get_messages(
     current_user_id: str = Depends(get_current_user_id)
 ):
     db = get_database()
-    conv_query = {"_id": ObjectId(conversation_id)} if ObjectId.is_valid(conversation_id) else {"_id": conversation_id}
-    conv = await db.conversations.find_one(conv_query)
-    if not conv or current_user_id not in conv.get("participants", []):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    tenant_id = await get_scoped_tenant_id(db, current_user_id)
+    conv = await require_conversation_member(db, conversation_id, current_user_id, tenant_id=tenant_id)
 
     now = datetime.now(timezone.utc)
 
-    # Purge expired messages in the background
+    # Purge expired messages in the background (tenant-scoped)
     try:
-        await db.messages.delete_many({
-            "conversation_id": conversation_id,
-            "expires_at": {"$ne": None, "$lte": now}
-        })
+        await db.messages.delete_many(
+            tenant_query(
+                tenant_id,
+                {
+                    "conversation_id": conversation_id,
+                    "expires_at": {"$ne": None, "$lte": now},
+                },
+            )
+        )
     except Exception:
         pass
 
-    filter_query = {
-        "conversation_id": conversation_id,
-        "deleted_for": {"$ne": current_user_id},
-        "deleted_for_everyone": {"$ne": True},
-        "$or": [
-            {"expires_at": None},
-            {"expires_at": {"$gt": now}}
-        ]
-    }
+    filter_query = tenant_query(
+        tenant_id,
+        {
+            "conversation_id": conversation_id,
+            "deleted_for": {"$ne": current_user_id},
+            "deleted_for_everyone": {"$ne": True},
+            "$or": [
+                {"expires_at": None},
+                {"expires_at": {"$gt": now}},
+            ],
+        },
+    )
 
     if before:
         # Cursor pagination
@@ -229,22 +274,33 @@ async def get_messages(
 @router.put("/{message_id}")
 async def edit_message(message_id: str, req: MessageEditRequest, current_user_id: str = Depends(get_current_user_id)):
     db = get_database()
-    query = {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id}
+    tenant_id = await get_scoped_tenant_id(db, current_user_id)
+    query = tenant_query(tenant_id, {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id})
     msg = await db.messages.find_one(query)
     if not msg:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
-    if msg.get("sender_id") != current_user_id:
+    if str(msg.get("sender_id")) != str(current_user_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only edit your own messages")
+    if msg.get("deleted_for_everyone"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot edit a deleted message")
 
+    conv_id = msg["conversation_id"]
     now = datetime.now(timezone.utc)
-    await db.messages.update_one(
-        query,
+    update_filter = {
+        "_id": msg["_id"],
+        "conversation_id": conv_id,
+        "sender_id": msg["sender_id"],
+        "deleted_for_everyone": {"$ne": True},
+    }
+    update_res = await db.messages.update_one(
+        update_filter,
         {"$set": {"content": req.content.strip(), "is_edited": True, "edited_at": now}}
     )
+    if update_res is not None and getattr(update_res, "matched_count", 1) == 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Message could not be edited")
 
-    updated_msg = await db.messages.find_one(query)
+    updated_msg = await db.messages.find_one({"_id": msg["_id"], "conversation_id": conv_id})
     serialized = serialize_doc(updated_msg)
-    conv_id = msg["conversation_id"]
 
     # Check if this was conversation's last_message
     c_query = {"_id": ObjectId(conv_id)} if ObjectId.is_valid(conv_id) else {"_id": conv_id}
@@ -271,10 +327,16 @@ async def edit_message(message_id: str, req: MessageEditRequest, current_user_id
 @router.post("/{message_id}/react")
 async def react_to_message(message_id: str, req: MessageReactionRequest, current_user_id: str = Depends(get_current_user_id)):
     db = get_database()
-    query = {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id}
+    tenant_id = await get_scoped_tenant_id(db, current_user_id)
+    query = tenant_query(tenant_id, {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id})
     msg = await db.messages.find_one(query)
     if not msg:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
+
+    conv_id = msg.get("conversation_id")
+    await require_conversation_member(db, conv_id, current_user_id, tenant_id=tenant_id)
+    if msg.get("deleted_for_everyone"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot react to a deleted message")
 
     emoji = req.emoji.strip()
     reactions = msg.get("reactions", {})
@@ -295,11 +357,18 @@ async def react_to_message(message_id: str, req: MessageReactionRequest, current
             reactions[emoji] = []
         reactions[emoji].append(current_user_id)
 
-    await db.messages.update_one(query, {"$set": {"reactions": reactions}})
-    
-    await broadcast_to_conversation_and_participants(db, msg["conversation_id"], "message_reaction", {
+    update_filter = {
+        "_id": msg["_id"],
+        "conversation_id": conv_id,
+        "deleted_for_everyone": {"$ne": True},
+    }
+    update_res = await db.messages.update_one(update_filter, {"$set": {"reactions": reactions}})
+    if update_res is not None and getattr(update_res, "matched_count", 1) == 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Message could not be updated")
+
+    await broadcast_to_conversation_and_participants(db, conv_id, "message_reaction", {
         "message_id": message_id,
-        "conversation_id": msg["conversation_id"],
+        "conversation_id": conv_id,
         "reactions": reactions
     })
 
@@ -308,17 +377,30 @@ async def react_to_message(message_id: str, req: MessageReactionRequest, current
 @router.post("/{message_id}/pin")
 async def toggle_pin_message(message_id: str, current_user_id: str = Depends(get_current_user_id)):
     db = get_database()
-    query = {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id}
+    tenant_id = await get_scoped_tenant_id(db, current_user_id)
+    query = tenant_query(tenant_id, {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id})
     msg = await db.messages.find_one(query)
     if not msg:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
 
+    conv_id = msg.get("conversation_id")
+    await require_conversation_member(db, conv_id, current_user_id, tenant_id=tenant_id)
+    if msg.get("deleted_for_everyone"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot pin a deleted message")
+
     new_pinned = not msg.get("is_pinned", False)
-    await db.messages.update_one(query, {"$set": {"is_pinned": new_pinned}})
-    
-    await broadcast_to_conversation_and_participants(db, msg["conversation_id"], "message_pinned", {
+    update_filter = {
+        "_id": msg["_id"],
+        "conversation_id": conv_id,
+        "deleted_for_everyone": {"$ne": True},
+    }
+    update_res = await db.messages.update_one(update_filter, {"$set": {"is_pinned": new_pinned}})
+    if update_res is not None and getattr(update_res, "matched_count", 1) == 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Message could not be updated")
+
+    await broadcast_to_conversation_and_participants(db, conv_id, "message_pinned", {
         "message_id": message_id,
-        "conversation_id": msg["conversation_id"],
+        "conversation_id": conv_id,
         "is_pinned": new_pinned
     })
 
@@ -327,19 +409,27 @@ async def toggle_pin_message(message_id: str, current_user_id: str = Depends(get
 @router.delete("/{message_id}")
 async def delete_message(message_id: str, req: MessageDeleteRequest, current_user_id: str = Depends(get_current_user_id)):
     db = get_database()
-    query = {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id}
+    tenant_id = await get_scoped_tenant_id(db, current_user_id)
+    query = tenant_query(tenant_id, {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id})
     msg = await db.messages.find_one(query)
     if not msg:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
 
-    conv_id = msg["conversation_id"]
+    conv_id = msg.get("conversation_id")
     if req.delete_for == "everyone":
-        if msg.get("sender_id") != current_user_id:
+        if str(msg.get("sender_id")) != str(current_user_id):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only delete your own message for everyone")
-        await db.messages.update_one(
-            query,
+        update_filter = {
+            "_id": msg["_id"],
+            "conversation_id": conv_id,
+            "sender_id": msg["sender_id"],
+        }
+        update_res = await db.messages.update_one(
+            update_filter,
             {"$set": {"deleted_for_everyone": True, "content": "This message was deleted."}}
         )
+        if update_res is not None and getattr(update_res, "matched_count", 1) == 0:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
         c_query = {"_id": ObjectId(conv_id)} if ObjectId.is_valid(conv_id) else {"_id": conv_id}
         conv_obj = await db.conversations.find_one(c_query)
         if conv_obj and conv_obj.get("last_message", {}).get("id") == message_id:
@@ -364,11 +454,18 @@ async def delete_message(message_id: str, req: MessageDeleteRequest, current_use
             "delete_for": "everyone"
         })
     else:
-        # Delete for me
-        await db.messages.update_one(
-            query,
+        # Delete for me: requires membership in the parent conversation (same tenant)
+        await require_conversation_member(db, conv_id, current_user_id, tenant_id=tenant_id)
+        update_filter = {
+            "_id": msg["_id"],
+            "conversation_id": conv_id,
+        }
+        update_res = await db.messages.update_one(
+            update_filter,
             {"$addToSet": {"deleted_for": current_user_id}}
         )
+        if update_res is not None and getattr(update_res, "matched_count", 1) == 0:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
         try:
             await sio.emit("message_deleted", {
                 "message_id": message_id,
@@ -383,44 +480,86 @@ async def delete_message(message_id: str, req: MessageDeleteRequest, current_use
 @router.post("/{message_id}/delivered")
 async def mark_message_delivered(message_id: str, current_user_id: str = Depends(get_current_user_id)):
     db = get_database()
-    query = {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id}
+    tenant_id = await get_scoped_tenant_id(db, current_user_id)
+    query = tenant_query(tenant_id, {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id})
     msg = await db.messages.find_one(query)
     if not msg:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
 
+    conv_id = msg.get("conversation_id")
+    await require_conversation_member(db, conv_id, current_user_id, tenant_id=tenant_id)
+    if msg.get("deleted_for_everyone"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot update delivery status for a deleted message")
+
+    # Preserve recipient-side semantics: sender does not generate a delivery receipt.
     if str(msg.get("sender_id")) != str(current_user_id):
-        update_doc = {"$addToSet": {"delivered_to": current_user_id}}
-        if msg.get("status") != "read":
-            update_doc["$set"] = {"status": "delivered"}
-        await db.messages.update_one(query, update_doc)
-        await broadcast_to_conversation_and_participants(db, msg["conversation_id"], "message_delivered", {
-            "conversation_id": msg["conversation_id"],
-            "delivered_to_user_id": current_user_id,
-            "message_ids": [message_id]
-        })
+        already_delivered = str(current_user_id) in {str(u) for u in msg.get("delivered_to", [])}
+        if not already_delivered:
+            update_filter = {
+                "_id": msg["_id"],
+                "conversation_id": conv_id,
+                "deleted_for_everyone": {"$ne": True},
+            }
+            update_doc = {"$addToSet": {"delivered_to": current_user_id}}
+            if msg.get("status") != "read":
+                update_doc["$set"] = {"status": "delivered"}
+            update_res = await db.messages.update_one(update_filter, update_doc)
+            if update_res is not None and getattr(update_res, "matched_count", 1) == 0:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Message could not be updated")
+            await broadcast_to_conversation_and_participants(db, conv_id, "message_delivered", {
+                "conversation_id": conv_id,
+                "delivered_to_user_id": current_user_id,
+                "message_ids": [message_id]
+            })
 
     return {"success": True}
 
 @router.post("/{message_id}/read")
 async def mark_message_read(message_id: str, current_user_id: str = Depends(get_current_user_id)):
     db = get_database()
-    query = {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id}
+    tenant_id = await get_scoped_tenant_id(db, current_user_id)
+    query = tenant_query(tenant_id, {"_id": ObjectId(message_id)} if ObjectId.is_valid(message_id) else {"_id": message_id})
     msg = await db.messages.find_one(query)
     if not msg:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
 
+    conv_id = msg.get("conversation_id")
+    await require_conversation_member(db, conv_id, current_user_id, tenant_id=tenant_id)
+    if msg.get("deleted_for_everyone"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot mark a deleted message as read")
+
+    # Sender reading their own message must not create a false read receipt or start expiry.
+    if str(msg.get("sender_id")) == str(current_user_id):
+        return {"success": True}
+
+    # Multi-device idempotency: repeated reads by the same recipient do not alter expiry or re-emit.
+    already_read = str(current_user_id) in {str(u) for u in msg.get("read_by", [])}
+    if already_read:
+        return {"success": True}
+
     viewed_now = datetime.now(timezone.utc)
     expires_at = viewed_now + timedelta(hours=24)
-    await db.messages.update_one(
-        query,
+    update_filter = {
+        "_id": msg["_id"],
+        "conversation_id": conv_id,
+        "deleted_for_everyone": {"$ne": True},
+    }
+    update_res = await db.messages.update_one(
+        update_filter,
         {
             "$addToSet": {"read_by": current_user_id, "delivered_to": current_user_id},
-            "$set": {"status": "read", "viewed_at": msg.get("viewed_at") or viewed_now, "expires_at": msg.get("expires_at") or expires_at}
+            "$set": {
+                "status": "read",
+                "viewed_at": msg.get("viewed_at") or viewed_now,
+                "expires_at": msg.get("expires_at") or expires_at,
+            }
         }
     )
+    if update_res is not None and getattr(update_res, "matched_count", 1) == 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Message could not be updated")
 
-    await broadcast_to_conversation_and_participants(db, msg["conversation_id"], "message_read", {
-        "conversation_id": msg["conversation_id"],
+    await broadcast_to_conversation_and_participants(db, conv_id, "message_read", {
+        "conversation_id": conv_id,
         "read_by_user_id": current_user_id,
         "message_ids": [message_id]
     })

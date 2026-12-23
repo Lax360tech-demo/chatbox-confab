@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
+import { TenantProvider } from './context/TenantContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
 
@@ -10,6 +11,10 @@ import RegisterPage from './pages/RegisterPage';
 import OtpVerifyPage from './pages/OtpVerifyPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ChatDashboard from './pages/ChatDashboard';
+import DeveloperPortalPage from './pages/DeveloperPortalPage';
+import TenantAdminPage from './pages/TenantAdminPage';
+import TenantBillingPage from './pages/TenantBillingPage';
+import PlatformBillingPage from './pages/PlatformBillingPage';
 import AppLogo from './components/common/AppLogo';
 
 function ProtectedRoute({ children }) {
@@ -37,6 +42,7 @@ function ProtectedRoute({ children }) {
 export default function App() {
   return (
     <ThemeProvider>
+      <TenantProvider>
       <AuthProvider>
         <SocketProvider>
           <BrowserRouter>
@@ -65,6 +71,38 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route
+                path="/developer"
+                element={
+                  <ProtectedRoute>
+                    <DeveloperPortalPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin"
+                element={
+                  <ProtectedRoute>
+                    <TenantAdminPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/billing"
+                element={
+                  <ProtectedRoute>
+                    <TenantBillingPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/platform/billing"
+                element={
+                  <ProtectedRoute>
+                    <PlatformBillingPage />
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Fallback */}
               <Route path="*" element={<Navigate to="/" replace />} />
@@ -72,6 +110,7 @@ export default function App() {
           </BrowserRouter>
         </SocketProvider>
       </AuthProvider>
+      </TenantProvider>
     </ThemeProvider>
   );
 }

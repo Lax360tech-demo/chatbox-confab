@@ -39,6 +39,8 @@ class UserResponse(BaseModel):
     about: Optional[str] = "Hey there! I am using Lax360 Meetings."
     signature_emoji: Optional[str] = "🚀"
     theme: str = "bw"
+    role: Optional[str] = "member"
+    tenant_id: Optional[str] = None
     privacy_settings: Dict[str, Any] = {}
     notification_settings: Dict[str, Any] = {}
     last_seen: Optional[str] = None

@@ -1,15 +1,19 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   MessageSquare,
   Users,
   Video,
   Bell,
   Settings,
+  TerminalSquare,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import Avatar from '../common/Avatar';
 import AppLogo from '../common/AppLogo';
 import SignatureEmoji from '../common/SignatureEmoji';
+
+const DEVELOPER_ROLES = new Set(['api_key_manager', 'tenant_admin', 'platform_admin']);
 
 export default function Sidebar({
   activeTab,
@@ -18,6 +22,8 @@ export default function Sidebar({
   unreadNotifications = 0,
 }) {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const canAccessDeveloper = DEVELOPER_ROLES.has(String(user?.role || '').toLowerCase());
 
   const navItems = [
     { id: 'chats', label: 'Chats', icon: MessageSquare, badge: unreadTotal > 0 ? unreadTotal : null },
@@ -102,6 +108,18 @@ export default function Sidebar({
         >
           <Settings size={22} />
         </button>
+
+        {/* Developer Dashboard (authorized roles only) */}
+        {canAccessDeveloper && (
+          <button
+            onClick={() => navigate('/developer')}
+            className="w-12 h-12 rounded-2xl flex items-center justify-center transition-all cursor-pointer text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            title="Developer Dashboard"
+            aria-label="Developer Dashboard"
+          >
+            <TerminalSquare size={22} />
+          </button>
+        )}
 
         {/* User Profile Avatar */}
         <button

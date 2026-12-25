@@ -22,7 +22,7 @@ from app.core.api_keys import (
 )
 from app.core.api_usage import get_api_usage_stats
 from app.core.security import get_current_tenant_context_dep
-from app.core.tenant import TenantContext, require_tenant_admin
+from app.core.tenant import TenantContext, require_api_key_manager, require_tenant_admin
 from app.core.webhooks import (
     SUPPORTED_WEBHOOK_EVENTS,
     encrypt_webhook_secret,
@@ -41,7 +41,7 @@ router = APIRouter(prefix="/developer", tags=["Developer Platform"])
 @router.get("/scopes")
 async def list_supported_scopes(ctx: TenantContext = Depends(get_current_tenant_context_dep)):
     """List all supported API key scopes and descriptions."""
-    require_tenant_admin(ctx)
+    require_api_key_manager(ctx)
     return {
         "scopes": [
             {"scope": scope, "description": desc}
@@ -56,7 +56,7 @@ async def create_api_key(
     ctx: TenantContext = Depends(get_current_tenant_context_dep),
 ):
     """Create a new tenant API key. The plaintext `secret` is returned ONLY in this response."""
-    require_tenant_admin(ctx)
+    require_api_key_manager(ctx)
     env = str(req.environment or "development").strip().lower()
     if env not in VALID_ENVIRONMENTS:
         raise HTTPException(
@@ -107,7 +107,7 @@ async def create_api_key(
 @router.get("/keys")
 async def list_api_keys(ctx: TenantContext = Depends(get_current_tenant_context_dep)):
     """List API key metadata for the caller's tenant (secrets and hashes are never returned)."""
-    require_tenant_admin(ctx)
+    require_api_key_manager(ctx)
     db = get_database()
     rows = await db.api_keys.find({"tenant_id": ctx.tenant_id}).sort("created_at", -1).to_list(length=200)
     return {"keys": [serialize_api_key(r) for r in rows]}
@@ -119,7 +119,7 @@ async def get_api_key(
     ctx: TenantContext = Depends(get_current_tenant_context_dep),
 ):
     """Retrieve metadata for one API key owned by the caller's tenant."""
-    require_tenant_admin(ctx)
+    require_api_key_manager(ctx)
     db = get_database()
     doc = await db.api_keys.find_one({"key_id": key_id, "tenant_id": ctx.tenant_id})
     if not doc:
@@ -133,7 +133,7 @@ async def rotate_api_key(
     ctx: TenantContext = Depends(get_current_tenant_context_dep),
 ):
     """Atomically revoke an active key and issue a replacement with the same configuration."""
-    require_tenant_admin(ctx)
+    require_api_key_manager(ctx)
     db = get_database()
     now = datetime.now(timezone.utc)
     new_key_id = f"key_{uuid.uuid4().hex}"
@@ -234,7 +234,7 @@ async def revoke_api_key(
     ctx: TenantContext = Depends(get_current_tenant_context_dep),
 ):
     """Revoke an API key immediately so it can no longer authenticate."""
-    require_tenant_admin(ctx)
+    require_api_key_manager(ctx)
     db = get_database()
     now = datetime.now(timezone.utc)
     updated = await db.api_keys.find_one_and_update(

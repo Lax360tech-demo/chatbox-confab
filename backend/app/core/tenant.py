@@ -27,7 +27,7 @@ DEFAULT_TENANT_SLUG = "lax360"
 DEFAULT_TENANT_NAME = "LAX360"
 
 VALID_TENANT_STATUSES = frozenset({"active", "suspended", "disabled"})
-VALID_ROLES = frozenset({"member", "tenant_admin", "platform_admin"})
+VALID_ROLES = frozenset({"member", "api_key_manager", "tenant_admin", "platform_admin"})
 
 TENANT_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$")
 
@@ -49,6 +49,10 @@ class TenantContext:
     @property
     def is_tenant_admin(self) -> bool:
         return self.role in ("tenant_admin", "platform_admin")
+
+    @property
+    def can_manage_api_keys(self) -> bool:
+        return self.role in ("api_key_manager", "tenant_admin", "platform_admin")
 
 
 def normalize_tenant_slug(raw_slug: Optional[str]) -> Optional[str]:
@@ -248,6 +252,15 @@ def require_tenant_admin(ctx: TenantContext) -> TenantContext:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tenant administrator privileges required.",
+        )
+    return ctx
+
+
+def require_api_key_manager(ctx: TenantContext) -> TenantContext:
+    if not ctx.can_manage_api_keys:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="API key management privileges required.",
         )
     return ctx
 

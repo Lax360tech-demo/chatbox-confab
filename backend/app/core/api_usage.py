@@ -60,6 +60,7 @@ async def get_api_usage_stats(
             "by_status": {},
             "by_key": {},
             "by_hour": [],
+            "recent_activity": [],
         }
 
     query: Dict[str, Any] = {"tenant_id": str(tenant_id)}
@@ -100,6 +101,31 @@ async def get_api_usage_stats(
         if r.get("hour_bucket"):
             hour_counts[str(r["hour_bucket"])] += 1
 
+    sorted_recent = sorted(
+        filtered,
+        key=lambda r: (
+            r.get("timestamp").replace(tzinfo=timezone.utc)
+            if isinstance(r.get("timestamp"), datetime) and r.get("timestamp").tzinfo is None
+            else (r.get("timestamp") if isinstance(r.get("timestamp"), datetime) else datetime.min.replace(tzinfo=timezone.utc))
+        ),
+        reverse=True,
+    )[:25]
+
+    recent_activity = [
+        {
+            "method": str(r.get("method") or "GET").upper(),
+            "path": str(r.get("path") or ""),
+            "status_code": int(r.get("status_code") or 0),
+            "key_id": str(r.get("key_id") or "unknown"),
+            "timestamp": (
+                r.get("timestamp").isoformat()
+                if isinstance(r.get("timestamp"), datetime)
+                else r.get("timestamp")
+            ),
+        }
+        for r in sorted_recent
+    ]
+
     return {
         "tenant_id": tenant_id,
         "window_hours": window_hours,
@@ -117,4 +143,5 @@ async def get_api_usage_stats(
             {"hour": hr, "count": cnt}
             for hr, cnt in sorted(hour_counts.items())
         ],
+        "recent_activity": recent_activity,
     }

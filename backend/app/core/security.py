@@ -7,7 +7,7 @@ from bson import ObjectId
 import jwt
 import bcrypt
 from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, OAuth2PasswordBearer
 from app.core.config import settings
 from app.core.tenant import (
     DEFAULT_TENANT_ID,
@@ -23,6 +23,11 @@ from app.database.mongodb import get_database
 logger = logging.getLogger("lax360.security")
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login", auto_error=False)
+bearer_scheme = HTTPBearer(
+    auto_error=False,
+    bearerFormat="JWT",
+    description="JWT access token (paste the access_token without the 'Bearer ' prefix).",
+)
 
 
 def hash_password(password: str) -> str:
@@ -155,12 +160,22 @@ def decode_token(token: str) -> Optional[dict]:
         return None
 
 
-async def get_current_tenant_context_dep(token: Optional[str] = Depends(oauth2_scheme)) -> TenantContext:
+async def get_current_tenant_context_dep(
+    token: Optional[str] = Depends(oauth2_scheme),
+    bearer_creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+) -> TenantContext:
     """FastAPI dependency returning validated authenticated TenantContext."""
+    if not token and isinstance(bearer_creds, HTTPAuthorizationCredentials):
+        token = bearer_creds.credentials
     return await get_current_tenant_context(token=token)
 
 
-async def get_current_user_id(token: Optional[str] = Depends(oauth2_scheme)) -> str:
+async def get_current_user_id(
+    token: Optional[str] = Depends(oauth2_scheme),
+    bearer_creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+) -> str:
+    if not token and isinstance(bearer_creds, HTTPAuthorizationCredentials):
+        token = bearer_creds.credentials
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
